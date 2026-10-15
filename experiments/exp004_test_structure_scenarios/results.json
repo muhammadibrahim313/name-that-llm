@@ -1,0 +1,44 @@
+{
+ "k=2": {
+  "argmax": 0.442,
+  "assign_clusters": 0.4468,
+  "assign_true_prompts": 0.4511,
+  "ARI": 0.8696,
+  "n_clusters": 157.0
+ },
+ "k=3": {
+  "argmax": 0.4436,
+  "assign_clusters": 0.463,
+  "assign_true_prompts": 0.4658,
+  "ARI": 0.8922,
+  "n_clusters": 156.8
+ },
+ "k=4": {
+  "argmax": 0.4548,
+  "assign_clusters": 0.4706,
+  "assign_true_prompts": 0.4728,
+  "ARI": 0.9208,
+  "n_clusters": 165.2
+ },
+ "k=6": {
+  "argmax": 0.4394,
+  "assign_clusters": 0.4709,
+  "assign_true_prompts": 0.4747,
+  "ARI": 0.9418,
+  "n_clusters": 173.4
+ },
+ "k=9": {
+  "argmax": 0.4437,
+  "assign_clusters": 0.4943,
+  "assign_true_prompts": 0.5042,
+  "ARI": 0.9401,
+  "n_clusters": 179.0
+ },
+ "k=12": {
+  "argmax": 0.4471,
+  "assign_clusters": 0.5375,
+  "assign_true_prompts": 0.5467,
+  "ARI": 0.9451,
+  "n_clusters": 187.8
+ }
+}

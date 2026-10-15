@@ -42,7 +42,8 @@ from sklearn.preprocessing import StandardScaler
 from sklearn.svm import LinearSVC
 
 IS_RERUN = bool(os.getenv('KAGGLE_IS_COMPETITION_RERUN'))
-RUN_CV = not IS_RERUN
+RUN_CV = False  # version 2 is an LB ablation; CV is in version 1
+ASSIGN = False  # version 1 (assignment on) scored 0.427; this version isolates the geometric blend
 USE_QWEN = os.getenv('NTL_NO_QWEN') is None  # local smoke tests without a GPU set NTL_NO_QWEN=1
 SEED = 42
 N_FOLDS, INNER_FOLDS = 5, 3
@@ -278,7 +279,7 @@ p_qwen = qwen_proba(E_tr, y, E_te) if USE_QWEN else np.full((len(test), K), 1 / 
 logP = blend(p_svm, p_qwen)
 test_clusters = topic_clusters(test_texts)
 sizes = np.bincount(test_clusters)[1:]
-pred = assign(logP, test_clusters)
+pred = assign(logP, test_clusters) if ASSIGN else logP.argmax(1)
 log(f'test clusters {len(sizes)} | max size {sizes.max()} | singletons {(sizes == 1).sum()} | '
     f'changed vs argmax {(pred != logP.argmax(1)).mean():.3f}')
 sub = pd.DataFrame({'id': test_ids, 'model': LABELS[pred]})
