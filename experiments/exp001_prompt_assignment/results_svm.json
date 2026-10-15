@@ -1,0 +1,57 @@
+{
+ "branch": "svm",
+ "argmax": 0.37189162316679103,
+ "oracle_assign": 0.4467511807109123,
+ "dropped_argmax": 0.3690978363984836,
+ "dropped_oracle_assign": 0.41374033011799477,
+ "cluster_0.7": {
+  "n_clusters": 1749,
+  "ARI_vs_prompt": 0.24720874316301772,
+  "max_size": 18,
+  "singletons": 1347,
+  "assign_BA": 0.3807854834700472
+ },
+ "cluster_0.8": {
+  "n_clusters": 711,
+  "ARI_vs_prompt": 0.7005664297866074,
+  "max_size": 18,
+  "singletons": 353,
+  "assign_BA": 0.41117076808351977
+ },
+ "cluster_0.85": {
+  "n_clusters": 346,
+  "ARI_vs_prompt": 0.8759019433651276,
+  "max_size": 34,
+  "singletons": 109,
+  "assign_BA": 0.4300770569226945
+ },
+ "cluster_0.9": {
+  "n_clusters": 197,
+  "ARI_vs_prompt": 0.9547899403196486,
+  "max_size": 36,
+  "singletons": 31,
+  "assign_BA": 0.4408202833706189
+ },
+ "cluster_0.95": {
+  "n_clusters": 127,
+  "ARI_vs_prompt": 0.7561889833247848,
+  "max_size": 126,
+  "singletons": 2,
+  "assign_BA": 0.43637583892617443
+ },
+ "dropped_cluster_0.85": {
+  "argmax": 0.3738775057961203,
+  "assign": 0.40820090497260964,
+  "ARI": 0.8773447082414334
+ },
+ "dropped_cluster_0.9": {
+  "argmax": 0.3738775057961203,
+  "assign": 0.41129307859255737,
+  "ARI": 0.9519167256174927
+ },
+ "dropped_cluster_0.92": {
+  "argmax": 0.3738775057961203,
+  "assign": 0.4116630081790368,
+  "ARI": 0.920707924178289
+ }
+}
