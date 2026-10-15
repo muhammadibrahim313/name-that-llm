@@ -1,0 +1,63 @@
+{
+ "branch": "geo",
+ "argmax": 0.44522992791449173,
+ "oracle_assign": 0.6419587372607507,
+ "dropped_argmax": 0.4418870660735531,
+ "dropped_oracle_assign": 0.5594209344498255,
+ "cluster_0.7": {
+  "n_clusters": 1749,
+  "ARI_vs_prompt": 0.24720874316301772,
+  "max_size": 18,
+  "singletons": 1347,
+  "assign_BA": 0.4733805617698235
+ },
+ "cluster_0.8": {
+  "n_clusters": 711,
+  "ARI_vs_prompt": 0.7005664297866074,
+  "max_size": 18,
+  "singletons": 353,
+  "assign_BA": 0.5574819786229183
+ },
+ "cluster_0.85": {
+  "n_clusters": 346,
+  "ARI_vs_prompt": 0.8759019433651276,
+  "max_size": 34,
+  "singletons": 109,
+  "assign_BA": 0.6108401690280885
+ },
+ "cluster_0.9": {
+  "n_clusters": 197,
+  "ARI_vs_prompt": 0.9547899403196486,
+  "max_size": 36,
+  "singletons": 31,
+  "assign_BA": 0.6234377330350485
+ },
+ "cluster_0.95": {
+  "n_clusters": 127,
+  "ARI_vs_prompt": 0.7561889833247848,
+  "max_size": 126,
+  "singletons": 2,
+  "assign_BA": 0.6049291573452648
+ },
+ "dropped_cluster_0.85": {
+  "argmax": 0.4465297417425957,
+  "assign": 0.5383456534504496,
+  "sinkhorn": 0.4983791557446144,
+  "sinkhorn_p2": 0.526680150202224,
+  "ARI": 0.8773447082414334
+ },
+ "dropped_cluster_0.9": {
+  "argmax": 0.4465297417425957,
+  "assign": 0.5476591956644066,
+  "sinkhorn": 0.5051384846802152,
+  "sinkhorn_p2": 0.5344090152922794,
+  "ARI": 0.9519167256174927
+ },
+ "dropped_cluster_0.92": {
+  "argmax": 0.4465297417425957,
+  "assign": 0.5439069434255346,
+  "sinkhorn": 0.5022004085191005,
+  "sinkhorn_p2": 0.5328067662584068,
+  "ARI": 0.920707924178289
+ }
+}

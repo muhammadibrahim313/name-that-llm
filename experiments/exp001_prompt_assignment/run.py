@@ -37,6 +37,22 @@ def assign(logp, groups, capacity_per_prompt=1):
     return pred
 
 
+def sinkhorn(P, groups, iters=50, power=1.0):
+    """Soft assignment: rows sum to 1, each model's column mass in a group is capped at its capacity.
+    Unlike Hungarian, a model may get (almost) nothing when it is probably absent from the group."""
+    pred = P.argmax(1)
+    K = P.shape[1]
+    for g in np.unique(groups):
+        idx = np.where(groups == g)[0]
+        cap = max(1, int(np.ceil(len(idx) / K)))
+        A = P[idx] ** power
+        for _ in range(iters):
+            A = A / np.maximum(A.sum(0) / cap, 1)[None]
+            A = A / A.sum(1, keepdims=True)
+        pred[idx] = A.argmax(1)
+    return pred
+
+
 def topic_clusters(texts, thresh):
     X = TfidfVectorizer(stop_words='english', sublinear_tf=True, min_df=1).fit_transform(texts)
     D = np.clip(1 - (X @ X.T).toarray(), 0, None)
@@ -47,13 +63,15 @@ def topic_clusters(texts, thresh):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--oof', default=str(ROOT / 'outputs' / 'oof.npz'))
-    ap.add_argument('--branch', default='blend', choices=['svm', 'qwen', 'blend'])
+    ap.add_argument('--branch', default='blend', choices=['svm', 'qwen', 'blend', 'geo'])
     ap.add_argument('--seeds', type=int, default=20)
     args = ap.parse_args()
 
     z = np.load(args.oof, allow_pickle=True)
     y, prompts = z['y'], z['prompt_id']
-    P = {'svm': z['svm'], 'qwen': z['qwen'], 'blend': 0.5 * z['svm'] + 0.5 * z['qwen']}[args.branch]
+    geo = np.sqrt(z['svm'] * z['qwen'])
+    geo /= geo.sum(1, keepdims=True)
+    P = {'svm': z['svm'], 'qwen': z['qwen'], 'blend': 0.5 * z['svm'] + 0.5 * z['qwen'], 'geo': geo}[args.branch]
     logp = np.log(np.clip(P, 1e-9, 1))
     train = pd.read_csv(ROOT / 'data' / 'train.csv').set_index('id').loc[z['ids']]
     ba = lambda pred, m=slice(None): balanced_accuracy_score(y[m], pred[m])
@@ -90,9 +108,11 @@ def main():
             g = topic_clusters(texts[keep], thresh)
             rows.append((balanced_accuracy_score(y[keep], logp[keep].argmax(1)),
                          balanced_accuracy_score(y[keep], assign(logp[keep], g)),
+                         balanced_accuracy_score(y[keep], sinkhorn(P[keep], g)),
+                         balanced_accuracy_score(y[keep], sinkhorn(P[keep], g, power=2.0)),
                          adjusted_rand_score(prompts[keep], g)))
-        a, b, c = np.mean(rows, axis=0)
-        res[f'dropped_cluster_{thresh}'] = {'argmax': a, 'assign': b, 'ARI': c}
+        a, b, s1, s2, c = np.mean(rows, axis=0)
+        res[f'dropped_cluster_{thresh}'] = {'argmax': a, 'assign': b, 'sinkhorn': s1, 'sinkhorn_p2': s2, 'ARI': c}
     print(json.dumps(res, indent=1))
     out = Path(__file__).parent / f'results_{args.branch}.json'
     out.write_text(json.dumps(res, indent=1))

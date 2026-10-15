@@ -63,4 +63,6 @@ Leaderboard on 2026-10-15: #1 0.473, #3 0.460, gold cutoff ≈ 0.433, 92 teams. 
 
 | ID | Date | Description | CV (5-fold grouped) | LB | Notes |
 |---|---|---|---|---|---|
-| | | | | | |
+| V1 | 2026-10-15 | Calibrated SVM + frozen Qwen3-1.7B L17/L20, probability average | 0.4352 (svm 0.372, qwen 0.392) | pending | Kaggle T4×2, 9 min. Log-prob average scores 0.4452 on the same OOF |
+| exp001 | 2026-10-15 | Per-prompt joint assignment on V1 OOF (geometric blend) | argmax 0.447 → **0.548** | — | Simulated test: TF-IDF topic clusters (cut 0.9, ARI 0.95) + 0–60% of each model's passages dropped. Oracle groups, all models: 0.642. Hungarian > Sinkhorn on blended probabilities |
+| V2 | 2026-10-15 | V1 + log-prob blend + topic clustering + Hungarian assignment per cluster | 0.445 base, ≈ 0.548 simulated | pending | |
