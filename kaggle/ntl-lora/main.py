@@ -1,0 +1,216 @@
+"""NTL LoRA: fine-tune Qwen3-8B-Base (first 24 layers) with LoRA and a multi-layer pooled linear head.
+
+One process per T4. Each job trains on a set of training rows and, when it has a holdout, saves the
+holdout log-probabilities. Jobs come from NTL_JOBS (default: "0,full" = fold 0 and all data).
+Folds are GroupKFold(5) over prompt_id in train.csv order, the same as every other notebook here.
+The fine-tuned model is saved as LoRA A/B tensors plus head weights, to be merged at inference.
+"""
+import json
+import math
+import os
+import time
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+import torch
+import torch.multiprocessing as mp
+import torch.nn as nn
+import torch.nn.functional as F
+
+CFG = dict(depth=24, pool_layers=[2, 4, 6, 8, 12, 16, 20, 24], r=16, alpha=32, lora_dropout=0.05,
+           targets=['q_proj', 'k_proj', 'v_proj', 'o_proj', 'gate_proj', 'up_proj', 'down_proj'],
+           lr=1e-4, head_lr=1e-3, wd=0.01, epochs=3, warmup=0.1, batch=8, accum=2, max_len=448,
+           head_dropout=0.1, seed=42)
+LABELS = sorted(['gpt-5.5', 'gpt-5.6-luna', 'gpt-5.6-sol', 'gpt-5.6-terra', 'gpt-6-astra',
+                 'gemini-3.1-pro-preview', 'gemini-3.6-flash', 'gemini-3.7-flash', 'gemini-3.8-flash',
+                 'claude-fable-5', 'claude-opus-4-6', 'claude-opus-4-8', 'claude-opus-5', 'claude-sonnet-5',
+                 'qwen3.8-max', 'glm-5.3', 'glm-5.3-flash', 'kimi-k3'])
+OUT = Path('/kaggle/working')
+DATA = Path('/kaggle/input/competitions/name-that-llm')
+
+
+def find_qwen8():
+    import glob
+    for cfg in sorted(glob.glob('/kaggle/input/**/config.json', recursive=True)):
+        c = json.load(open(cfg))
+        if c.get('model_type') == 'qwen3' and c.get('hidden_size') == 4096 and c.get('num_hidden_layers') == 36:
+            return os.path.dirname(cfg)
+    raise FileNotFoundError('qwen3-8b-base')
+
+
+class LoRALinear(nn.Module):
+    def __init__(self, base, r, alpha, dropout):
+        super().__init__()
+        self.base = base
+        dev = base.weight.device
+        self.lora_A = nn.Parameter(torch.empty(r, base.in_features, device=dev))
+        self.lora_B = nn.Parameter(torch.zeros(base.out_features, r, device=dev))
+        nn.init.kaiming_uniform_(self.lora_A, a=math.sqrt(5))
+        self.scale = alpha / r
+        self.drop = nn.Dropout(dropout)
+
+    def forward(self, x):
+        return self.base(x) + F.linear(F.linear(self.drop(x), self.lora_A), self.lora_B) * self.scale
+
+
+class Classifier(nn.Module):
+    def __init__(self, backbone, hidden, pool_layers, n_cls, dropout):
+        super().__init__()
+        self.backbone, self.pool_layers = backbone, pool_layers
+        dev = backbone.get_input_embeddings().weight.device
+        self.norms = nn.ModuleList([nn.LayerNorm(hidden) for _ in pool_layers]).to(dev)
+        self.head = nn.Sequential(nn.Dropout(dropout), nn.Linear(hidden * len(pool_layers), n_cls)).to(dev)
+
+    def forward(self, ids, mask):
+        hs = self.backbone(input_ids=ids, attention_mask=mask, output_hidden_states=True, use_cache=False).hidden_states
+        m = mask.unsqueeze(-1).float()
+        m[:, 0] = 0  # position 0 is an attention sink
+        z = torch.cat([nrm((hs[L].float() * m).sum(1) / m.sum(1).clamp(min=1))
+                       for nrm, L in zip(self.norms, self.pool_layers)], -1)
+        return self.head(z)
+
+
+def batches(order, lengths, batch, rng):
+    """Length-grouped random batches: sort within shuffled mega-chunks to cut padding."""
+    order = rng.permutation(order)
+    mega = batch * 16
+    out = []
+    for s in range(0, len(order), mega):
+        chunk = sorted(order[s:s + mega], key=lambda i: lengths[i])
+        out += [chunk[b:b + batch] for b in range(0, len(chunk), batch)]
+    return [out[i] for i in rng.permutation(len(out))]
+
+
+def collate(ids_list, rows, pad, device):
+    L = max(len(ids_list[i]) for i in rows)
+    x = torch.full((len(rows), L), pad, dtype=torch.long)
+    m = torch.zeros((len(rows), L), dtype=torch.long)
+    for r, i in enumerate(rows):
+        x[r, :len(ids_list[i])] = torch.tensor(ids_list[i])
+        m[r, :len(ids_list[i])] = 1
+    return x.to(device), m.to(device)
+
+
+def worker(rank, jobs):
+    from sklearn.model_selection import GroupKFold
+    from transformers import AutoConfig, AutoModel, AutoTokenizer
+    job = jobs[rank]
+    device = f'cuda:{rank}'
+    torch.cuda.set_device(rank)
+    torch.manual_seed(CFG['seed'])
+    t0 = time.time()
+    logf = open(OUT / f'log_{job}.txt', 'w')
+
+    def log(msg):
+        line = f'[{job} {time.time() - t0:6.0f}s] {msg}'
+        print(line, flush=True)
+        logf.write(line + '\n')
+        logf.flush()
+
+    train = pd.read_csv(DATA / 'train.csv', dtype=str)
+    texts, groups = train.text.to_numpy(dtype=object), train.prompt_id.to_numpy(dtype=str)
+    y = train.model.map({l: i for i, l in enumerate(LABELS)}).to_numpy()
+    folds = list(GroupKFold(5).split(texts, y, groups))
+    if job == 'full':
+        fit_idx, val_idx = np.arange(len(train)), np.array([], dtype=int)
+    else:
+        fit_idx, val_idx = folds[int(job)]
+
+    path = find_qwen8()
+    tok = AutoTokenizer.from_pretrained(path)
+    pad = tok.pad_token_id if tok.pad_token_id is not None else tok.eos_token_id
+    ids = tok(list(texts), add_special_tokens=False, truncation=True, max_length=CFG['max_len'] - 1)['input_ids']
+    ids = [x + [tok.eos_token_id] for x in ids]
+    lengths = np.array([len(x) for x in ids])
+
+    cfg = AutoConfig.from_pretrained(path)
+    cfg.num_hidden_layers = CFG['depth']
+    backbone = AutoModel.from_pretrained(path, config=cfg, dtype=torch.float16, device_map={'': device})
+    for p in backbone.parameters():
+        p.requires_grad_(False)
+    n_wrapped = 0
+    for layer in backbone.layers:
+        for parent in (layer.self_attn, layer.mlp):
+            for name in CFG['targets']:
+                if hasattr(parent, name):
+                    setattr(parent, name, LoRALinear(getattr(parent, name), CFG['r'], CFG['alpha'], CFG['lora_dropout']))
+                    n_wrapped += 1
+    backbone.gradient_checkpointing_enable(gradient_checkpointing_kwargs={'use_reentrant': False})
+    backbone.config.use_cache = False
+    model = Classifier(backbone, cfg.hidden_size, CFG['pool_layers'], len(LABELS), CFG['head_dropout'])
+    lora_params = [p for n, p in model.named_parameters() if 'lora_' in n]
+    head_params = list(model.norms.parameters()) + list(model.head.parameters())
+    log(f'wrapped {n_wrapped} linears; lora params {sum(p.numel() for p in lora_params) / 1e6:.1f}M; '
+        f'fit {len(fit_idx)} val {len(val_idx)}; mem {torch.cuda.memory_allocated(device) / 2**30:.1f} GiB')
+
+    opt = torch.optim.AdamW([{'params': lora_params, 'lr': CFG['lr']},
+                             {'params': head_params, 'lr': CFG['head_lr']}], weight_decay=CFG['wd'])
+    rng = np.random.default_rng(CFG['seed'])
+    steps_per_epoch = math.ceil(len(fit_idx) / CFG['batch'] / CFG['accum'])
+    total = steps_per_epoch * CFG['epochs']
+    warm = int(total * CFG['warmup'])
+    sched = torch.optim.lr_scheduler.LambdaLR(
+        opt, lambda s: (s + 1) / warm if s < warm else max(0.0, 0.5 * (1 + math.cos(math.pi * (s - warm) / max(1, total - warm)))))
+    scaler = torch.amp.GradScaler('cuda')
+    step = 0
+    for ep in range(CFG['epochs']):
+        model.train()
+        bl = batches(fit_idx, lengths, CFG['batch'], rng)
+        run_loss, n_seen = 0.0, 0
+        for bi, rows in enumerate(bl):
+            x, m = collate(ids, rows, pad, device)
+            with torch.autocast('cuda', dtype=torch.float16):
+                logits = model(x, m)
+            loss = F.cross_entropy(logits.float(), torch.tensor(y[rows], device=device)) / CFG['accum']
+            scaler.scale(loss).backward()
+            run_loss += loss.item() * CFG['accum'] * len(rows)
+            n_seen += len(rows)
+            if (bi + 1) % CFG['accum'] == 0 or bi == len(bl) - 1:
+                scaler.unscale_(opt)
+                torch.nn.utils.clip_grad_norm_(lora_params + head_params, 1.0)
+                scaler.step(opt)
+                scaler.update()
+                opt.zero_grad(set_to_none=True)
+                sched.step()
+                step += 1
+                if step % 20 == 0 or step == 3:
+                    log(f'ep {ep} step {step}/{total} loss {run_loss / n_seen:.4f} '
+                        f'peak mem {torch.cuda.max_memory_allocated(device) / 2**30:.1f} GiB')
+        log(f'epoch {ep} done, train loss {run_loss / n_seen:.4f}')
+        if len(val_idx):
+            lp = predict(model, ids, val_idx, pad, device)
+            from sklearn.metrics import balanced_accuracy_score
+            log(f'epoch {ep} holdout bacc {balanced_accuracy_score(y[val_idx], lp.argmax(1)):.4f} '
+                f'nll {-lp[np.arange(len(val_idx)), y[val_idx]].mean():.4f}')
+            np.savez_compressed(OUT / f'holdout_{job}_ep{ep}.npz', idx=val_idx, ids=train.id.to_numpy(dtype=str)[val_idx],
+                                logp=lp, y=y[val_idx])
+
+    state = {n: p.detach().half().cpu() for n, p in model.named_parameters() if 'lora_' in n}
+    state.update({f'norms.{n}': p.detach().float().cpu() for n, p in model.norms.named_parameters()})
+    state.update({f'head.{n}': p.detach().float().cpu() for n, p in model.head.named_parameters()})
+    torch.save(state, OUT / f'lora_{job}.pt')
+    (OUT / f'lora_{job}.json').write_text(json.dumps({**CFG, 'job': job, 'labels': LABELS}))
+    log('saved')
+
+
+@torch.inference_mode()
+def predict(model, ids, rows_all, pad, device, batch=16):
+    model.eval()
+    order = sorted(rows_all, key=lambda i: -len(ids[i]))
+    out = {}
+    for b in range(0, len(order), batch):
+        rows = order[b:b + batch]
+        x, m = collate(ids, rows, pad, device)
+        with torch.autocast('cuda', dtype=torch.float16):
+            lp = torch.log_softmax(model(x, m).float(), -1).cpu().numpy()
+        out.update(zip(rows, lp))
+    model.train()
+    return np.stack([out[i] for i in rows_all])
+
+
+if __name__ == '__main__':
+    jobs = os.environ.get('NTL_JOBS', '0,full').split(',')
+    assert torch.cuda.device_count() >= len(jobs), 'one GPU per job'
+    mp.spawn(worker, args=(jobs,), nprocs=len(jobs), join=True)
+    print('all jobs done', flush=True)

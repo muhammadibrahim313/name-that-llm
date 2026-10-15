@@ -80,6 +80,27 @@ Leaderboard on 2026-10-15: #1 0.473, #3 0.460, gold cutoff ≈ 0.433, 92 teams. 
 | exp007 | 2026-10-15 | 8B plain + chunk-centred heads, k-per-prompt sim | k=2: plain+SVM 0.451 → **three-way 0.500**; k=3: 0.482 → **0.510** | — | Three-way log blend 0.4 SVM + 0.3 plain + 0.3 centred. Centred alone is weak at k=2 but complements plain |
 | V5 | 2026-10-15 | SVM + Qwen3-8B plain + chunk-centred heads (L4/6/8/22), three-way blend | plain 0.463, groups-of-3 0.513 | **0.475** | #3 public LB on 2026-10-15 (leader 0.512). 8B split across both T4s; interactive run 30 min |
 
+### Top public notebooks (read 2026-10-16; LB top 0.539, best public notebook ≈ 0.522)
+
+Downloaded to `external/public_nb/` with `kaggle kernels pull`. What they add on top of V5:
+
+- **Stronger frozen backbones**: Qwen3.5-9B (dataset `bbucxi/qwen35-9b-safetensors`, layers 2–6 and 17–19), Gemma-4-12B (Kaggle model `google/gemma-4/transformers/gemma-4-12b/2`), Qwen3-14B-Base (layers 4/6/8/24).
+- **Pooling without position 0**: the first token is an attention sink with huge activations. V5 still includes it.
+- **Token-std pooling** alongside the mean, at a few layers.
+- **LoRA fine-tune of Qwen3-8B-Base** (`ahmedberatozer/ntl-code`): first 24 layers, r=16, all linear projections, mean-pool layers 2–24 with LayerNorm per layer, 3 epochs, lr 1e-4, max_len 448, plus a second group-centred head. It gets the largest blend weight (≈ 0.4).
+- **Test-time standardisation**: StandardScaler fitted on the test features.
+- **Logit exclusion** inside topic groups: z − 0.2 × (mean of the group-mates' z). Groups come from Qwen3-Embedding-0.6B, cosine > 0.92, capped at size 6.
+- 4-view TF-IDF LR (char 3–5, word 1–3, word-shape text, function-word text), stylometry LR + LightGBM, DeBERTa/RoBERTa frozen features, UltraBERT 5-fold (fixed 15%).
+- `lightningv08` (0.516) and others reuse V5's text/style branch.
+
+### Compute options (discussed 2026-10-15)
+
+- Mac M1 Max (32 GB): CPU experiments on cached embeddings only.
+- Kaggle T4 ×2 (2 × 16 GB): the submission hardware. Fits ≤ 14B fp16 (split across GPUs), ~32B in 4-bit.
+- Kaggle RTX 6000 Blackwell (~96 GB, user's "Upgrade accelerator"): open question whether it can be the accelerator for a name-that-llm submission. If yes: 32B fp16, 70B 8-bit and gpt-oss-120b become possible. If no: use it for LoRA training and model scouting, then deploy what fits T4 ×2.
+- Internet-off: prefer Kaggle Models (gpt-oss-20b/120b, Gemma 3/4, GLM-4, Moonlight-16B, all Qwen3 sizes). Otherwise download in an internet-on notebook without the competition attached, save to /kaggle/working (≤ 20 GB) or upload as a Kaggle Model/Dataset, and attach as an input.
+- Ideas ranked: (1) LoRA fine-tuning of 8B/9B; (2) "lab-sibling" open models (gpt-oss for OpenAI, Gemma for Google, GLM, Qwen, Moonlight/Kimi) used for features and token log-prob features; (3) extra data from the 18 APIs (budget is the user's call).
+
 ### LB lessons (2026-10-15)
 
 - The hidden test is **not** "many models per prompt" like train. Group-based tricks match the LB only if test prompts have ~2–3 passages each. Assignment is useless there; centring helps a little.

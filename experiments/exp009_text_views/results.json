@@ -1,0 +1,18 @@
+{
+ "C=20": {
+  "tfidf4": 0.3852,
+  "svm": 0.3719,
+  "svm+qwen": 0.4634,
+  "tfidf4+qwen": 0.4593,
+  "svm+tfidf4+qwen": 0.466,
+  "svm+tfidf4": 0.4012
+ },
+ "C=50": {
+  "tfidf4": 0.3893,
+  "svm": 0.3719,
+  "svm+qwen": 0.4634,
+  "tfidf4+qwen": 0.4578,
+  "svm+tfidf4+qwen": 0.4641,
+  "svm+tfidf4": 0.4037
+ }
+}
