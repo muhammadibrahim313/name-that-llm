@@ -75,10 +75,10 @@ Leaderboard on 2026-10-15: #1 0.473, #3 0.460, gold cutoff ≈ 0.433, 92 teams. 
 | exp005 | 2026-10-15 | Project out topic subspace (PCs of train prompt means) per passage | blend 0.444 → ≤ 0.443 | — | Does not help; dropped |
 
 | exp003-tk | 2026-10-15 | Train centring within random chunks matching small test groups | k=2: 0.435 → 0.461, k=3: 0.478 → 0.492 | — | Mixed chunk sizes 2/3/4/6: 0.456 / 0.487 / 0.517 at k = 2 / 3 / 6. Assignment adds nothing at small k |
-| V4 | 2026-10-15 | V3 with mixed-chunk centring, centring from cluster size 2, no assignment | sim ≈ 0.46–0.49 | pending | |
+| V4 | 2026-10-15 | V3 with mixed-chunk centring, centring from cluster size 2, no assignment | groups-of-3 0.492 | not submitted | Superseded by V5 (one submission left that day) |
 | exp006 | 2026-10-15 | Per-layer plain heads, Qwen3 1.7B / 4B / 8B Base | top-4 layers: 0.384 / 0.441 / **0.446**; + SVM: 0.439 / 0.453 / **0.463** | — | Early layers (4–8) are strongest for 4B/8B. Best 8B layers 4/6/8/22. 4B+8B adds little |
 | exp007 | 2026-10-15 | 8B plain + chunk-centred heads, k-per-prompt sim | k=2: plain+SVM 0.451 → **three-way 0.500**; k=3: 0.482 → **0.510** | — | Three-way log blend 0.4 SVM + 0.3 plain + 0.3 centred. Centred alone is weak at k=2 but complements plain |
-| V5 | 2026-10-15 | SVM + Qwen3-8B plain + chunk-centred heads (L4/6/8/22), three-way blend | sim ≈ 0.50–0.51 | pending | 8B split across both T4s |
+| V5 | 2026-10-15 | SVM + Qwen3-8B plain + chunk-centred heads (L4/6/8/22), three-way blend | plain 0.463, groups-of-3 0.513 | pending | 8B split across both T4s; interactive run 30 min
 
 ### LB lessons (2026-10-15)
 
