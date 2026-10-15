@@ -1,0 +1,20 @@
+{
+ "k=2": {
+  "plain": 0.448,
+  "centred": 0.3815,
+  "plain_blend": 0.4512,
+  "centred_blend": 0.4656,
+  "centred_blend_w0.3": 0.4531,
+  "three_way": 0.5,
+  "three_way_eq": 0.5
+ },
+ "k=3": {
+  "plain": 0.4566,
+  "centred": 0.461,
+  "plain_blend": 0.4819,
+  "centred_blend": 0.4988,
+  "centred_blend_w0.3": 0.4885,
+  "three_way": 0.5104,
+  "three_way_eq": 0.5035
+ }
+}

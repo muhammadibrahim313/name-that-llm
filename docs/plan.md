@@ -65,7 +65,23 @@ Leaderboard on 2026-10-15: #1 0.473, #3 0.460, gold cutoff ≈ 0.433, 92 teams. 
 |---|---|---|---|---|---|
 | V1 | 2026-10-15 | Calibrated SVM + frozen Qwen3-1.7B L17/L20, probability average | 0.4352 (svm 0.372, qwen 0.392) | **0.429** | Kaggle T4×2, 9 min. Log-prob average scores 0.4452 on the same OOF |
 | exp001 | 2026-10-15 | Per-prompt joint assignment on V1 OOF (geometric blend) | argmax 0.447 → **0.548** | — | Simulated test: TF-IDF topic clusters (cut 0.9, ARI 0.95) + 0–60% of each model's passages dropped. Oracle groups, all models: 0.642. Hungarian > Sinkhorn on blended probabilities |
-| V2 | 2026-10-15 | V1 + log-prob blend + topic clustering + Hungarian assignment per cluster | 0.445 base, ≈ 0.548 simulated | pending | |
+| V2 | 2026-10-15 | V1 + log-prob blend + topic clustering + Hungarian assignment per cluster | 0.445 base, ≈ 0.548 simulated | 0.427 | Assignment did not transfer |
+| V2b | 2026-10-15 | V2 without assignment (log-prob blend argmax only) | 0.4452 | 0.430 | Log blend ≈ +0.001 on LB (CV said +0.010). Assignment ≈ −0.003 |
 | exp002 | 2026-10-15 | Prompt-centred Qwen embeddings (subtract group mean), single-layer head | L17: 0.380 → 0.511 | — | Groups = recovered clusters on val (true prompts 0.525). All models present per group |
 | exp003 | 2026-10-15 | Full sim: centred Qwen L14/17/20/22 (C=0.002) + SVM, log blend, assignment | **0.592** (vs V2 0.549) | — | Unequal counts + clusters from text. Train-side model dropout hurts (0.562). SVM score-centring hurts. Small-cluster fallback ≈ neutral |
-| V3 | 2026-10-15 | V2 with prompt-centred Qwen heads (L14/17/20/22), plain fallback for clusters < 3 | ≈ 0.59 simulated | pending | |
+| V3 | 2026-10-15 | V2 with prompt-centred Qwen heads (L14/17/20/22), plain fallback for clusters < 3 | 0.533 full coverage, ≈ 0.59 sim | **0.444** | Centring transfers but at ~+1.7, not +4–10 |
+| exp004 | 2026-10-15 | Assignment with k passages per prompt | k=2: +0.5, k=12: +9 | — | Assignment never hurts on train-like prompts |
+| exp003-k | 2026-10-15 | Centring gain vs passages per prompt k | k=2: −0.3, k=3: +2.1, k=4: +4.3 | — | LB gains match k ≈ 2–3 → test likely has ~1,300–2,000 prompts with few passages each |
+| exp005 | 2026-10-15 | Project out topic subspace (PCs of train prompt means) per passage | blend 0.444 → ≤ 0.443 | — | Does not help; dropped |
+
+| exp003-tk | 2026-10-15 | Train centring within random chunks matching small test groups | k=2: 0.435 → 0.461, k=3: 0.478 → 0.492 | — | Mixed chunk sizes 2/3/4/6: 0.456 / 0.487 / 0.517 at k = 2 / 3 / 6. Assignment adds nothing at small k |
+| V4 | 2026-10-15 | V3 with mixed-chunk centring, centring from cluster size 2, no assignment | sim ≈ 0.46–0.49 | pending | |
+| exp006 | 2026-10-15 | Per-layer plain heads, Qwen3 1.7B / 4B / 8B Base | top-4 layers: 0.384 / 0.441 / **0.446**; + SVM: 0.439 / 0.453 / **0.463** | — | Early layers (4–8) are strongest for 4B/8B. Best 8B layers 4/6/8/22. 4B+8B adds little |
+| exp007 | 2026-10-15 | 8B plain + chunk-centred heads, k-per-prompt sim | k=2: plain+SVM 0.451 → **three-way 0.500**; k=3: 0.482 → **0.510** | — | Three-way log blend 0.4 SVM + 0.3 plain + 0.3 centred. Centred alone is weak at k=2 but complements plain |
+| V5 | 2026-10-15 | SVM + Qwen3-8B plain + chunk-centred heads (L4/6/8/22), three-way blend | sim ≈ 0.50–0.51 | pending | 8B split across both T4s |
+
+### LB lessons (2026-10-15)
+
+- The hidden test is **not** "many models per prompt" like train. Group-based tricks match the LB only if test prompts have ~2–3 passages each. Assignment is useless there; centring helps a little.
+- Simulated-test CV overstated transductive gains by 3–10×. Trust plain prompt-grouped CV for per-passage models, and the k≈2–3 simulation for anything group-based.
+- Priority now: stronger per-passage models (bigger frozen LLMs, fine-tuning, more data), with small-group centring as a modest add-on.

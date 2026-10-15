@@ -14,7 +14,8 @@ def cells_from_script(source):
         if kind and body:
             if kind == 'markdown':
                 body = '\n'.join(line[2:] if line.startswith('# ') else line.lstrip('#') for line in body.splitlines())
-            cell = {'cell_type': kind, 'metadata': {}, 'source': body.splitlines(keepends=True)}
+            cell = {'cell_type': kind, 'id': f'cell-{len(cells)}', 'metadata': {},
+                    'source': body.splitlines(keepends=True)}
             if kind == 'code':
                 cell.update(execution_count=None, outputs=[])
             cells.append(cell)

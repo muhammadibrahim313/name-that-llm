@@ -38,6 +38,12 @@ def main():
     ap.add_argument('--seeds', type=int, default=6)
     ap.add_argument('--train_drop', action='store_true', help='also drop models when centring train prompts')
     ap.add_argument('--min_size', type=int, default=1, help='clusters smaller than this keep plain predictions')
+    ap.add_argument('--per_prompt', type=int, default=0,
+                    help='if > 0, keep exactly this many random passages per prompt instead of per-model dropout')
+    ap.add_argument('--train_k', default='',
+                    help='comma-separated chunk sizes: centre train prompts within random chunks of each size '
+                         '(matches small test groups); empty = centre over whole prompts')
+    ap.add_argument('--train_reps', type=int, default=3, help='random chunkings per chunk size')
     args = ap.parse_args()
     run = Path(args.run)
     z = np.load(run / 'oof.npz', allow_pickle=True)
@@ -57,15 +63,32 @@ def main():
         keep_f = np.ones(f.sum(), bool)
         if args.train_drop:
             keep_f = rng.random(f.sum()) < rng.uniform(0.4, 1.0, 18)[y[f]]
+        chunkings = [prompts[f][keep_f]]
+        if args.train_k:
+            chunkings = []
+            for size in map(int, args.train_k.split(',')):
+                for _ in range(args.train_reps):
+                    chunk = np.empty(keep_f.sum(), dtype=object)
+                    for p in np.unique(prompts[f][keep_f]):
+                        members = rng.permutation(np.where(prompts[f][keep_f] == p)[0])
+                        for c, start in enumerate(range(0, len(members), size)):
+                            chunk[members[start:start + size]] = f'{p}_{c}'
+                    chunkings.append(chunk)
         for L in layers:
-            Xf = center(X[L][f][keep_f], prompts[f][keep_f])
+            Xf = np.concatenate([center(X[L][f][keep_f], ch) for ch in chunkings])
             heads[k, L] = make_pipeline(StandardScaler(), LogisticRegression(C=args.C, max_iter=3000)).fit(
-                Xf, y[f][keep_f])
+                Xf, np.tile(y[f][keep_f], len(chunkings)))
 
     rows = []
     for seed in range(args.seeds):
         r = np.random.default_rng(100 + seed)
-        keep = r.random(len(y)) < r.uniform(0.4, 1.0, size=18)[y]
+        if args.per_prompt:
+            keep = np.zeros(len(y), bool)
+            for p in np.unique(prompts):
+                members = np.where(prompts == p)[0]
+                keep[r.choice(members, size=min(args.per_prompt, len(members)), replace=False)] = True
+        else:
+            keep = r.random(len(y)) < r.uniform(0.4, 1.0, size=18)[y]
         idx = np.where(keep)[0]
         g = topic_clusters(texts[idx], 0.9)
         qc = np.zeros((len(idx), 18))
@@ -94,7 +117,8 @@ def main():
     mean = pd.DataFrame(rows).mean().round(4).to_dict()
     print('MEAN', json.dumps(mean, indent=1))
     name = (f'results_C{args.C}_L{args.layers.replace(",", "-")}{"_traindrop" if args.train_drop else ""}'
-            f'_min{args.min_size}.json')
+            f'_min{args.min_size}{f"_k{args.per_prompt}" if args.per_prompt else ""}'
+            f'{f"_tk{args.train_k.replace(",", "-")}" if args.train_k else ""}.json')
     (Path(__file__).parent / name).write_text(json.dumps(mean, indent=1))
 
 

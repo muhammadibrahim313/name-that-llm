@@ -1,0 +1,10 @@
+{
+ "plain_blend_argmax": 0.4483,
+ "plain_blend_assign": 0.4586,
+ "centred_qwen_argmax": 0.4158,
+ "centred_blend_argmax": 0.4871,
+ "centred_blend_assign": 0.4863,
+ "centred_qwen_only_assign": 0.4178,
+ "centred_both_argmax": 0.4253,
+ "centred_both_assign": 0.4283
+}
