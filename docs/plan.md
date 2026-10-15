@@ -63,6 +63,9 @@ Leaderboard on 2026-10-15: #1 0.473, #3 0.460, gold cutoff ≈ 0.433, 92 teams. 
 
 | ID | Date | Description | CV (5-fold grouped) | LB | Notes |
 |---|---|---|---|---|---|
-| V1 | 2026-10-15 | Calibrated SVM + frozen Qwen3-1.7B L17/L20, probability average | 0.4352 (svm 0.372, qwen 0.392) | pending | Kaggle T4×2, 9 min. Log-prob average scores 0.4452 on the same OOF |
+| V1 | 2026-10-15 | Calibrated SVM + frozen Qwen3-1.7B L17/L20, probability average | 0.4352 (svm 0.372, qwen 0.392) | **0.429** | Kaggle T4×2, 9 min. Log-prob average scores 0.4452 on the same OOF |
 | exp001 | 2026-10-15 | Per-prompt joint assignment on V1 OOF (geometric blend) | argmax 0.447 → **0.548** | — | Simulated test: TF-IDF topic clusters (cut 0.9, ARI 0.95) + 0–60% of each model's passages dropped. Oracle groups, all models: 0.642. Hungarian > Sinkhorn on blended probabilities |
 | V2 | 2026-10-15 | V1 + log-prob blend + topic clustering + Hungarian assignment per cluster | 0.445 base, ≈ 0.548 simulated | pending | |
+| exp002 | 2026-10-15 | Prompt-centred Qwen embeddings (subtract group mean), single-layer head | L17: 0.380 → 0.511 | — | Groups = recovered clusters on val (true prompts 0.525). All models present per group |
+| exp003 | 2026-10-15 | Full sim: centred Qwen L14/17/20/22 (C=0.002) + SVM, log blend, assignment | **0.592** (vs V2 0.549) | — | Unequal counts + clusters from text. Train-side model dropout hurts (0.562). SVM score-centring hurts. Small-cluster fallback ≈ neutral |
+| V3 | 2026-10-15 | V2 with prompt-centred Qwen heads (L14/17/20/22), plain fallback for clusters < 3 | ≈ 0.59 simulated | pending | |

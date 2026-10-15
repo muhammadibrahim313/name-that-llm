@@ -1,0 +1,22 @@
+{
+  "id": "qasminumber/name-that-llm-v3",
+  "title": "Name That LLM v3",
+  "code_file": "name-that-llm-v3.ipynb",
+  "language": "python",
+  "kernel_type": "notebook",
+  "is_private": true,
+  "enable_gpu": true,
+  "enable_tpu": false,
+  "enable_internet": false,
+  "keywords": [],
+  "dataset_sources": [],
+  "kernel_sources": [],
+  "competition_sources": [
+    "name-that-llm"
+  ],
+  "model_sources": [
+    "qwen-lm/qwen-3/transformers/1.7b-base/1"
+  ],
+  "docker_image": "",
+  "machine_shape": "NvidiaTeslaT4"
+}

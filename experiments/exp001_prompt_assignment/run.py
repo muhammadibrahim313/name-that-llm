@@ -11,53 +11,16 @@ Measured:
 """
 import argparse
 import json
+import sys
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
-from scipy.cluster.hierarchy import fcluster, linkage
-from scipy.optimize import linear_sum_assignment
-from scipy.spatial.distance import squareform
-from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.metrics import adjusted_rand_score, balanced_accuracy_score
 
 ROOT = Path(__file__).resolve().parents[2]
-
-
-def assign(logp, groups, capacity_per_prompt=1):
-    """Within each group, give every model at most `capacity` passages, maximising total log-prob."""
-    pred = logp.argmax(1)
-    K = logp.shape[1]
-    for g in np.unique(groups):
-        idx = np.where(groups == g)[0]
-        cap = max(capacity_per_prompt, int(np.ceil(len(idx) / K)))
-        cost = -np.repeat(logp[idx], cap, axis=1)  # column c -> model c // cap
-        rows, cols = linear_sum_assignment(cost)
-        pred[idx[rows]] = cols // cap
-    return pred
-
-
-def sinkhorn(P, groups, iters=50, power=1.0):
-    """Soft assignment: rows sum to 1, each model's column mass in a group is capped at its capacity.
-    Unlike Hungarian, a model may get (almost) nothing when it is probably absent from the group."""
-    pred = P.argmax(1)
-    K = P.shape[1]
-    for g in np.unique(groups):
-        idx = np.where(groups == g)[0]
-        cap = max(1, int(np.ceil(len(idx) / K)))
-        A = P[idx] ** power
-        for _ in range(iters):
-            A = A / np.maximum(A.sum(0) / cap, 1)[None]
-            A = A / A.sum(1, keepdims=True)
-        pred[idx] = A.argmax(1)
-    return pred
-
-
-def topic_clusters(texts, thresh):
-    X = TfidfVectorizer(stop_words='english', sublinear_tf=True, min_df=1).fit_transform(texts)
-    D = np.clip(1 - (X @ X.T).toarray(), 0, None)
-    np.fill_diagonal(D, 0)
-    return fcluster(linkage(squareform(D, checks=False), method='average'), thresh, criterion='distance')
+sys.path.insert(0, str(ROOT / 'src'))
+from ntl.postprocess import assign, sinkhorn, topic_clusters  # noqa: E402
 
 
 def main():

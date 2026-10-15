@@ -1,0 +1,32 @@
+{
+ "L17_C0.002": {
+  "plain": 0.3800372856077554,
+  "centred_true_groups": 0.5245413870246085,
+  "centred_clusters": 0.5112055679840916
+ },
+ "L17_C0.005": {
+  "plain": 0.3807829977628635,
+  "centred_true_groups": 0.5197265722097938,
+  "centred_clusters": 0.5041685309470544
+ },
+ "L17_C0.01": {
+  "plain": 0.38523738503604277,
+  "centred_true_groups": 0.5137931891623166,
+  "centred_clusters": 0.5004573701217997
+ },
+ "L20_C0.002": {
+  "plain": 0.3793064876957495,
+  "centred_true_groups": 0.5237981605766842,
+  "centred_clusters": 0.5100845140442457
+ },
+ "L20_C0.005": {
+  "plain": 0.3881928908774547,
+  "centred_true_groups": 0.5152672135222471,
+  "centred_clusters": 0.5019338801889137
+ },
+ "L20_C0.01": {
+  "plain": 0.37966940094456875,
+  "centred_true_groups": 0.5082276907780263,
+  "centred_clusters": 0.49637583892617454
+ }
+}
