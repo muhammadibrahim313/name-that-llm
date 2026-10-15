@@ -1,0 +1,13 @@
+# Competition data must not be redistributed (rules 2.4.b); keep it out of git.
+data/
+external/
+*.parquet
+*.npy
+*.npz
+*.safetensors
+*.bin
+
+.venv/
+__pycache__/
+.ipynb_checkpoints/
+.DS_Store

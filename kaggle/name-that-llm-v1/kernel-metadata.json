@@ -1,0 +1,21 @@
+{
+  "id": "qasminumber/name-that-llm-v1",
+  "id_no": 138785561,
+  "title": "Name That LLM v1",
+  "code_file": "name-that-llm-v1.ipynb",
+  "language": "python",
+  "kernel_type": "notebook",
+  "is_private": true,
+  "enable_gpu": false,
+  "enable_tpu": false,
+  "enable_internet": true,
+  "keywords": [],
+  "dataset_sources": [],
+  "kernel_sources": [],
+  "competition_sources": [
+    "name-that-llm"
+  ],
+  "model_sources": [],
+  "docker_image": "",
+  "machine_shape": "None"
+}
