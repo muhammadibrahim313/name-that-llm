@@ -1,10 +1,12 @@
-"""NTL LoRA: fine-tune Qwen3-8B-Base (first 24 layers) with LoRA and a multi-layer pooled linear head.
+"""NTL LoRA: fine-tune the first layers of a frozen base (Qwen3-8B, Qwen3-14B or Gemma-4-12B) with LoRA on
+every linear layer and a multi-layer pooled linear head.
 
 One process per T4. Each job trains on a set of training rows and, when it has a holdout, saves the
 holdout log-probabilities. Jobs come from NTL_JOBS (default: "0,full" = fold 0 and all data); a job may carry
 CFG overrides after "|", e.g. "0|epochs=5" or "0|seed=7|lr=2e-4".
 Folds are GroupKFold(5) over prompt_id in train.csv order, the same as every other notebook here.
 The fine-tuned model is saved as LoRA A/B tensors plus head weights, to be merged at inference.
+With trim=1 the input embedding keeps only the token ids that occur in the texts (saves 1-2 GB on a T4).
 """
 import json
 import math
@@ -19,10 +21,17 @@ import torch.multiprocessing as mp
 import torch.nn as nn
 import torch.nn.functional as F
 
-CFG = dict(depth=24, pool_layers=[2, 4, 6, 8, 12, 16, 20, 24], r=16, alpha=32, lora_dropout=0.05,
-           targets=['q_proj', 'k_proj', 'v_proj', 'o_proj', 'gate_proj', 'up_proj', 'down_proj'],
+CFG = dict(backbone='q8', trim=1, r=16, alpha=32, lora_dropout=0.05,
            lr=1e-4, head_lr=1e-3, wd=0.01, epochs=3, warmup=0.1, batch=8, accum=2, max_len=448,
            head_dropout=0.1, seed=42)
+# depth = layers kept; pool_layers = hidden states mean-pooled into the head. Depth is bounded by T4 memory.
+BACKBONES = {
+    'q8': dict(match=dict(model_type='qwen3', hidden_size=4096, num_hidden_layers=36), depth=24,
+               pool_layers=[2, 4, 6, 8, 12, 16, 20, 24]),
+    'q14': dict(match=dict(model_type='qwen3', hidden_size=5120, num_hidden_layers=40), depth=16,
+                pool_layers=[2, 3, 4, 5, 6, 8, 12, 16]),
+    'gemma': dict(match=dict(path='gemma-4-12b'), depth=24, pool_layers=[2, 4, 8, 12, 14, 16, 20, 24]),
+}
 LABELS = sorted(['gpt-5.5', 'gpt-5.6-luna', 'gpt-5.6-sol', 'gpt-5.6-terra', 'gpt-6-astra',
                  'gemini-3.1-pro-preview', 'gemini-3.6-flash', 'gemini-3.7-flash', 'gemini-3.8-flash',
                  'claude-fable-5', 'claude-opus-4-6', 'claude-opus-4-8', 'claude-opus-5', 'claude-sonnet-5',
@@ -31,13 +40,20 @@ OUT = Path('/kaggle/working')
 DATA = Path('/kaggle/input/competitions/name-that-llm')
 
 
-def find_qwen8():
+def find_dir(match):
     import glob
     for cfg in sorted(glob.glob('/kaggle/input/**/config.json', recursive=True)):
-        c = json.load(open(cfg))
-        if c.get('model_type') == 'qwen3' and c.get('hidden_size') == 4096 and c.get('num_hidden_layers') == 36:
+        if 'path' in match:
+            if f'/{match["path"]}/' in cfg:
+                return os.path.dirname(cfg)
+            continue
+        try:
+            c = json.load(open(cfg))
+        except (OSError, ValueError):
+            continue
+        if all(c.get(k) == v for k, v in match.items()) and glob.glob(os.path.dirname(cfg) + '/*.safetensors'):
             return os.path.dirname(cfg)
-    raise FileNotFoundError('qwen3-8b-base')
+    raise FileNotFoundError(match)
 
 
 class LoRALinear(nn.Module):
@@ -123,28 +139,57 @@ def worker(rank, jobs):
     else:
         fit_idx, val_idx = folds[int(fold)]
 
-    path = find_qwen8()
+    spec_bb = BACKBONES[CFG['backbone']]
+    depth, pool_layers = spec_bb['depth'], spec_bb['pool_layers']
+    path = find_dir(spec_bb['match'])
     tok = AutoTokenizer.from_pretrained(path)
     pad = tok.pad_token_id if tok.pad_token_id is not None else tok.eos_token_id
-    ids = tok(list(texts), add_special_tokens=False, truncation=True, max_length=CFG['max_len'] - 1)['input_ids']
-    ids = [x + [tok.eos_token_id] for x in ids]
+    bos = [tok.bos_token_id] if tok.bos_token_id is not None and tok('a')['input_ids'][:1] == [tok.bos_token_id] else []
+    ids = tok(list(texts), add_special_tokens=False, truncation=True, max_length=CFG['max_len'] - 1 - len(bos))['input_ids']
+    ids = [bos + x + [tok.eos_token_id] for x in ids]
     lengths = np.array([len(x) for x in ids])
+    log(f'{path} | BOS {bos} | max len {lengths.max()}')
 
     cfg = AutoConfig.from_pretrained(path)
-    cfg.num_hidden_layers = CFG['depth']
-    backbone = AutoModel.from_pretrained(path, config=cfg, dtype=torch.float16, device_map={'': device})
+    tcfg = cfg.get_text_config() if hasattr(cfg, 'get_text_config') else cfg
+    tcfg.num_hidden_layers = depth
+    if getattr(tcfg, 'layer_types', None) is not None:
+        tcfg.layer_types = tcfg.layer_types[:depth]
+    full = AutoModel.from_pretrained(path, config=cfg, dtype=torch.float16, device_map={'': device})
+    backbone = full.language_model if hasattr(full, 'language_model') else full
+    del full
+    import gc
+    gc.collect()
+    torch.cuda.empty_cache()
     for p in backbone.parameters():
         p.requires_grad_(False)
+    embs = [(n, m) for n, m in backbone.named_modules() if isinstance(m, nn.Embedding)]
+    log('embeddings: ' + ', '.join(f'{n} {tuple(m.weight.shape)}' for n, m in embs))
+    if CFG['trim']:  # keep only the token ids that occur; every vocab-sized embedding is trimmed the same way
+        used = np.unique(np.concatenate([np.concatenate(ids), [pad]]))
+        vocab = backbone.get_input_embeddings().num_embeddings
+        remap = np.full(max(vocab, used.max() + 1), -1)
+        remap[used] = np.arange(len(used))
+        keep = torch.as_tensor(used, device=device)
+        for n, m in embs:
+            if m.num_embeddings == vocab:
+                m.weight = nn.Parameter(m.weight.data[keep].clone(), requires_grad=False)
+                m.num_embeddings, m.padding_idx = len(used), None
+        ids = [remap[x].tolist() for x in ids]
+        pad = int(remap[pad])
+        torch.cuda.empty_cache()
+        log(f'trimmed vocab {vocab} -> {len(used)}')
     n_wrapped = 0
     for layer in backbone.layers:
-        for parent in (layer.self_attn, layer.mlp):
-            for name in CFG['targets']:
-                if hasattr(parent, name):
-                    setattr(parent, name, LoRALinear(getattr(parent, name), CFG['r'], CFG['alpha'], CFG['lora_dropout']))
-                    n_wrapped += 1
+        for name, mod in list(layer.named_modules()):
+            if isinstance(mod, nn.Linear):
+                parent = layer.get_submodule(name.rsplit('.', 1)[0]) if '.' in name else layer
+                setattr(parent, name.rsplit('.', 1)[-1], LoRALinear(mod, CFG['r'], CFG['alpha'], CFG['lora_dropout']))
+                n_wrapped += 1
+    log('layer 0 linears: ' + ', '.join(n for n, m in backbone.layers[0].named_modules() if isinstance(m, LoRALinear)))
     backbone.gradient_checkpointing_enable(gradient_checkpointing_kwargs={'use_reentrant': False})
     backbone.config.use_cache = False
-    model = Classifier(backbone, cfg.hidden_size, CFG['pool_layers'], len(LABELS), CFG['head_dropout'])
+    model = Classifier(backbone, tcfg.hidden_size, pool_layers, len(LABELS), CFG['head_dropout'])
     lora_params = [p for n, p in model.named_parameters() if 'lora_' in n]
     head_params = list(model.norms.parameters()) + list(model.head.parameters())
     log(f'wrapped {n_wrapped} linears; lora params {sum(p.numel() for p in lora_params) / 1e6:.1f}M; '
@@ -196,7 +241,8 @@ def worker(rank, jobs):
     state.update({f'norms.{n}': p.detach().float().cpu() for n, p in model.norms.named_parameters()})
     state.update({f'head.{n}': p.detach().float().cpu() for n, p in model.head.named_parameters()})
     torch.save(state, OUT / f'lora_{job}.pt')
-    (OUT / f'lora_{job}.json').write_text(json.dumps({**CFG, 'job': job, 'labels': LABELS}))
+    (OUT / f'lora_{job}.json').write_text(json.dumps({**CFG, 'job': job, 'labels': LABELS, 'depth': depth,
+                                                      'pool_layers': pool_layers}))
     log('saved')
 
 
@@ -216,7 +262,7 @@ def predict(model, ids, rows_all, pad, device, batch=16):
 
 
 if __name__ == '__main__':
-    jobs = os.environ.get('NTL_JOBS', '0|epochs=5,0|seed=7').split(',')
+    jobs = os.environ.get('NTL_JOBS', '0|backbone=gemma,0|backbone=q14').split(',')
     assert torch.cuda.device_count() >= len(jobs), 'one GPU per job'
     mp.spawn(worker, args=(jobs,), nprocs=len(jobs), join=True)
     print('all jobs done', flush=True)

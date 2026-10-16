@@ -12,7 +12,7 @@
   "dataset_sources": [],
   "kernel_sources": [],
   "competition_sources": ["name-that-llm"],
-  "model_sources": ["qwen-lm/qwen-3/transformers/8b-base/1"],
+  "model_sources": ["qwen-lm/qwen-3/transformers/8b-base/1", "qwen-lm/qwen-3/transformers/14b-base/1", "google/gemma-4/transformers/gemma-4-12b/2"],
   "docker_image": "",
   "machine_shape": "NvidiaTeslaT4"
 }
