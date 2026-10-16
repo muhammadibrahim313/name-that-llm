@@ -1,7 +1,8 @@
 """NTL LoRA: fine-tune Qwen3-8B-Base (first 24 layers) with LoRA and a multi-layer pooled linear head.
 
 One process per T4. Each job trains on a set of training rows and, when it has a holdout, saves the
-holdout log-probabilities. Jobs come from NTL_JOBS (default: "0,full" = fold 0 and all data).
+holdout log-probabilities. Jobs come from NTL_JOBS (default: "0,full" = fold 0 and all data); a job may carry
+CFG overrides after "|", e.g. "0|epochs=5" or "0|seed=7|lr=2e-4".
 Folds are GroupKFold(5) over prompt_id in train.csv order, the same as every other notebook here.
 The fine-tuned model is saved as LoRA A/B tensors plus head weights, to be merged at inference.
 """
@@ -95,7 +96,12 @@ def collate(ids_list, rows, pad, device):
 def worker(rank, jobs):
     from sklearn.model_selection import GroupKFold
     from transformers import AutoConfig, AutoModel, AutoTokenizer
-    job = jobs[rank]
+    spec = jobs[rank].split('|')
+    for kv in spec[1:]:
+        k, v = kv.split('=')
+        CFG[k] = type(CFG[k])(float(v) if isinstance(CFG[k], float) else v)
+    job = '_'.join(x.replace('=', '') for x in spec)
+    fold = spec[0]
     device = f'cuda:{rank}'
     torch.cuda.set_device(rank)
     torch.manual_seed(CFG['seed'])
@@ -112,10 +118,10 @@ def worker(rank, jobs):
     texts, groups = train.text.to_numpy(dtype=object), train.prompt_id.to_numpy(dtype=str)
     y = train.model.map({l: i for i, l in enumerate(LABELS)}).to_numpy()
     folds = list(GroupKFold(5).split(texts, y, groups))
-    if job == 'full':
+    if fold == 'full':
         fit_idx, val_idx = np.arange(len(train)), np.array([], dtype=int)
     else:
-        fit_idx, val_idx = folds[int(job)]
+        fit_idx, val_idx = folds[int(fold)]
 
     path = find_qwen8()
     tok = AutoTokenizer.from_pretrained(path)
@@ -210,7 +216,7 @@ def predict(model, ids, rows_all, pad, device, batch=16):
 
 
 if __name__ == '__main__':
-    jobs = os.environ.get('NTL_JOBS', '0,full').split(',')
+    jobs = os.environ.get('NTL_JOBS', '0|epochs=5,0|seed=7').split(',')
     assert torch.cuda.device_count() >= len(jobs), 'one GPU per job'
     mp.spawn(worker, args=(jobs,), nprocs=len(jobs), join=True)
     print('all jobs done', flush=True)
