@@ -111,7 +111,7 @@ Downloaded to `external/public_nb/` with `kaggle kernels pull`. What they add on
 | exp011 | Multi-backbone blend in k-sim (top-4 views per backbone, plain test-std + chunk-centred) | Top-4 plain: Qwen3.5 0.468, Gemma 0.465, 8B 0.464, 14B 0.461. SVM + Qwen3.5 (equal) k=2/3 0.532/0.529 vs V5 0.500/0.510. All 4 backbones + text, tuned: **0.528 / 0.542** (mean 0.535; 2 backbones gave 0.5345) |
 | exp012 | LoRA Qwen3-8B (ntl-lora: first 24 layers, r=16 all linears, LayerNorm-pooled layers 2-24, 3 epochs, 33 min/fold on one T4) | Fold-0 holdout alone **0.485** (ep 0.315 → 0.424 → 0.485, still rising). In the V5 v2 blend on fold 0: full coverage 0.469 → 0.507 (w=2); k-sim (20 pools) k=2 0.514 → 0.542, k=3 0.528 → 0.527 (w=2-3). The 3-pool version was pure noise |
 | V5 v2 | Public kernel version 2: 4 backbones + SVM + tfidf4, test-std, exp011 weights | k-sim 0.528 / 0.542; Kaggle run 34 min on the 3-row test; LB pending |
-| V5 v3 | Version 2 + LoRA trained in-notebook (weight 2.5) | LB pending |
+| V5 v3 | Version 2 + LoRA trained in-notebook (weight 2.5) | Kaggle run 74 min on the 3-row test (LoRA 3 epochs on all 2,699 rows: 42 min, loss 2.94 → 1.56 → 0.58), no branch failed; LB pending |
 
 Extraction cost on T4 ×2 for 2,699 passages: Qwen3.5-9B 7 min, Qwen3-8B 4 min, Gemma-4-12B 6.5 min, Qwen3-14B 6.5 min (transformers 5.16.1, torch 2.11).
 
