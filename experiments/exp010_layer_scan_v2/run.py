@@ -60,6 +60,7 @@ def main():
             scores[view] = (round(balanced_accuracy_score(y, Pt.argmax(1)), 4), round(balanced_accuracy_score(y, Ps.argmax(1)), 4))
             print(name, view, scores[view], flush=True)
         np.savez_compressed(HERE / f'oof_{name}.npz', **out)
+        res = json.loads((HERE / 'results.json').read_text()) if (HERE / 'results.json').exists() else {}
         res[name] = scores
         (HERE / 'results.json').write_text(json.dumps(res, indent=1))
 

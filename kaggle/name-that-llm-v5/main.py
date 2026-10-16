@@ -1,18 +1,38 @@
 # %% [markdown]
-# # Name That LLM v5: SVM + Qwen3-8B-Base plain and small-group-centred heads
+# # Name That LLM v5 (version 2): multi-backbone frozen heads + LoRA, small-group centring
 #
-# * SVM branch as in v1: sigmoid-calibrated LinearSVC over char/word TF-IDF and style counts.
-# * New in v5: features come from Qwen3-8B-Base (split across both T4s), mean-pooled layers 4/6/8/22.
-#   Early layers are the strongest for 4B/8B (exp006); 8B top-4 layers + SVM: CV 0.463 vs 0.445 for
-#   the 1.7B setup.
-# * Plain heads and centred heads (embeddings centred within topic clusters; train prompts centred
-#   within random chunks of 2/3/4/6 passages, as in v4) are both kept: centring removes topic but
-#   also the absolute signal, so the three branches are blended in log space.
+# Version 1 (public LB 0.475): calibrated SVM + Qwen3-8B-Base plain and chunk-centred heads.
+# Version 2 adds:
+# * **Position-0-free pooling.** The first token is an attention sink with huge activations; mean pooling
+#   now skips it (and skips BOS where the tokenizer adds one). Token-std pooling at a few layers.
+# * **More backbones**: Qwen3.5-9B, Gemma-4-12B and Qwen3-14B-Base next to Qwen3-8B-Base, each with
+#   plain heads and chunk-centred heads on its best early layers.
+# * **Test-time standardisation** for plain heads: the scaler is fitted on the test features, removing the
+#   global shift between training prompts and unseen prompts (+0.5 to +1.0 balanced accuracy in simulation).
+# * A 4-view TF-IDF logistic regression next to the SVM.
+# * The code for a LoRA fine-tuned Qwen3-8B-Base branch is included but switched off (weight 0) until its
+#   checkpoint is published.
 #
-# The LB points to ~2-3 test passages per prompt; exp007 simulates that structure.
-# Interactive runs also do 5-fold prompt-grouped CV; the hidden scoring rerun skips CV.
+# Validation: prompt-grouped 5-fold CV, with the hidden test simulated as 2-3 passages per unseen prompt
+# (the structure that matched every leaderboard result so far). Blend weights come from that simulation.
 #
-# Settings: GPU T4 x2, internet off, inputs = competition data + `qwen-lm/qwen-3/transformers/8b-base`.
+# | Setup (simulated 2 / 3 passages per prompt) | k=2 | k=3 |
+# |---|---|---|
+# | Version 1: SVM + Qwen3-8B plain + centred | 0.500 | 0.510 |
+# | SVM + Qwen3.5-9B plain + centred | 0.532 | 0.529 |
+# | Version 2: all branches, tuned weights | 0.528 | 0.542 |
+#
+# Single backbones, four best layers, plain heads with test standardisation (full 5-fold OOF):
+# Qwen3.5-9B 0.468, Gemma-4-12B 0.465, Qwen3-8B 0.464, Qwen3-14B 0.461. Text: SVM 0.372, 4-view TF-IDF 0.385.
+#
+# Settings: GPU T4 x2, internet off. Inputs: competition data, `qwen-lm/qwen-3/transformers/8b-base`,
+# `qwen-lm/qwen-3/transformers/14b-base`, `google/gemma-4/transformers/gemma-4-12b`,
+# dataset `bbucxi/qwen35-9b-safetensors`.
+#
+# Credits: the Qwen3.5-9B / Gemma-4 direction, position-0-free pooling, test standardisation and the
+# 4-view TF-IDF come from [Ahmed Berat Özer's pipeline](https://www.kaggle.com/code/ahmedberatozer/name-that-llm-d);
+# the Qwen3-14B and token-std views from [Rudra's Qwen fusion](https://www.kaggle.com/code/rudrabhaskar/0-490-highest-public-notebook-qwen3-fusion)
+# and [Vladislav Lavrentev's ensemble](https://www.kaggle.com/code/lightningv08/name-that-llm-qwen-ensemble-0-516).
 
 # %%
 import gc
@@ -21,37 +41,47 @@ import json
 import os
 import re
 import time
+import traceback
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 from joblib import Parallel, delayed
 from scipy.cluster.hierarchy import fcluster, linkage
+from scipy.sparse import hstack
 from scipy.spatial.distance import squareform
 from sklearn.base import BaseEstimator, TransformerMixin
 from sklearn.calibration import CalibratedClassifierCV
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.linear_model import LogisticRegression
-from sklearn.metrics import balanced_accuracy_score
 from sklearn.model_selection import GroupKFold
 from sklearn.pipeline import FeatureUnion, Pipeline, make_pipeline
 from sklearn.preprocessing import StandardScaler
 from sklearn.svm import LinearSVC
 
-IS_RERUN = bool(os.getenv('KAGGLE_IS_COMPETITION_RERUN'))
-RUN_CV = not IS_RERUN
-USE_QWEN = os.getenv('NTL_NO_QWEN') is None  # local smoke tests without a GPU set NTL_NO_QWEN=1
+USE_GPU = os.getenv('NTL_NO_GPU') is None  # local smoke tests without a GPU set NTL_NO_GPU=1
 SEED = 42
-N_FOLDS, INNER_FOLDS = 5, 3
-HEAD_LAYERS = (4, 6, 8, 22)
-SAVE_LAYERS = (4, 6, 8, 22)
-QWEN_C = 0.002
-CENTRED_LAYERS, CENTRED_C = (4, 6, 8, 22), 0.002
+INNER_FOLDS = 3
 CENTRE_CHUNKS = (2, 3, 4, 6)  # train prompts are centred within random chunks of each size, stacked
 MIN_CLUSTER = 2  # singleton clusters keep plain heads: centring one passage erases it
-W_SVM, W_PLAIN, W_CENTRED = 0.4, 0.3, 0.3  # log-space blend weights (exp007)
 CLUSTER_THRESH = 0.9  # average-linkage cosine distance cut; ARI ≈ 0.95 vs true prompts on train
+HEAD_C = 0.002
 MAX_LEN, BATCH = 512, 8
+# backbone -> config match, views (mean layer "L<n>" or token-std "std<n>") used by plain and centred heads
+# Views are each backbone's four best layers by prompt-grouped CV (exp010).
+BACKBONES = {
+    'qwen35-9b': dict(match=dict(model_type='qwen3_5'), views=['L2', 'L3', 'L17', 'L18']),
+    'qwen3-8b-base': dict(match=dict(model_type='qwen3', hidden_size=4096, num_hidden_layers=36), views=['L3', 'L5', 'L8', 'L22']),
+    'gemma4-12b': dict(match=dict(path='gemma-4-12b'), views=['L14', 'L16', 'L20', 'L32']),
+    'qwen3-14b-base': dict(match=dict(model_type='qwen3', hidden_size=5120, num_hidden_layers=40), views=['L4', 'L5', 'L6', 'L24']),
+}
+# Log-space blend weights, from coordinate ascent on the 2-3-passages-per-prompt simulation (exp011).
+WEIGHTS = {'svm': 0.5, 'tfidf4': 1.0,
+           'qwen35-9b|plain': 1.0, 'qwen35-9b|centred': 1.0,
+           'qwen3-8b-base|plain': 0.5, 'qwen3-8b-base|centred': 0.25,
+           'gemma4-12b|plain': 1.0, 'gemma4-12b|centred': 1.0,
+           'qwen3-14b-base|plain': 1.5, 'qwen3-14b-base|centred': 1.0,
+           'lora': 0.0}
 OUT = Path('/kaggle/working') if Path('/kaggle/working').exists() else Path('outputs')
 OUT.mkdir(parents=True, exist_ok=True)
 LABELS = np.array(sorted([
@@ -77,97 +107,112 @@ assert set(train.model) == set(LABELS) and train.id.is_unique and test.id.is_uni
 texts, groups = train.text.to_numpy(dtype=object), train.prompt_id.to_numpy(dtype=str)
 test_texts, test_ids = test.text.to_numpy(dtype=object), test.id.to_numpy(dtype=str)
 y = train.model.map({label: i for i, label in enumerate(LABELS)}).to_numpy()
-folds = list(GroupKFold(N_FOLDS).split(texts, y, groups))
-log(f'data {DATA} | train {train.shape} | test {test.shape} | rerun {IS_RERUN}')
+log(f'data {DATA} | train {train.shape} | test {test.shape}')
 
 # %% [markdown]
-# ## Frozen Qwen3-8B-Base embeddings
-# Mean-pooled hidden states (padding excluded). fp16 weights (16 GB) are split across both T4s with
-# device_map='auto'; any row that comes out non-finite is recomputed in bf16.
+# ## Topic clusters
+# Average-linkage clustering of content-word TF-IDF; each cluster approximates one unseen prompt.
 
 # %%
-def find_qwen_dir():
+def topic_clusters(texts_, thresh=CLUSTER_THRESH):
+    if len(texts_) < 2:
+        return np.ones(len(texts_), dtype=int)
+    X = TfidfVectorizer(stop_words='english', sublinear_tf=True).fit_transform(texts_)
+    D = np.clip(1 - (X @ X.T).toarray(), 0, None)
+    np.fill_diagonal(D, 0)
+    return fcluster(linkage(squareform(D, checks=False), method='average'), thresh, criterion='distance')
+
+
+test_clusters = topic_clusters(test_texts)
+single = np.bincount(test_clusters)[test_clusters] < MIN_CLUSTER
+log(f'test clusters {test_clusters.max()} | rows centred {(~single).mean():.3f}')
+
+# %% [markdown]
+# ## Frozen backbone features
+# Only the layers that are read get loaded. fp16 weights are split across both T4s; rows that come out
+# non-finite are recomputed under bf16 autocast.
+
+# %%
+def find_dir(match):
     for cfg in sorted(glob.glob('/kaggle/input/**/config.json', recursive=True)):
+        if 'path' in match:
+            if f'/{match["path"]}/' in cfg:
+                return os.path.dirname(cfg)
+            continue
         try:
             c = json.load(open(cfg))
         except (OSError, ValueError):
             continue
-        if (c.get('model_type') == 'qwen3' and c.get('hidden_size') == 4096
-                and c.get('num_hidden_layers') == 36 and 'base' in cfg.lower()):
+        if all(c.get(k) == v for k, v in match.items()) and glob.glob(os.path.dirname(cfg) + '/*.safetensors'):
             return os.path.dirname(cfg)
-    raise FileNotFoundError('Attach qwen-lm/qwen-3/transformers/8b-base')
+    raise FileNotFoundError(match)
 
 
-def embed(texts, model_dir):
+def extract(path, views, all_texts):
     import torch
-    from transformers import AutoModel, AutoTokenizer
+    from transformers import AutoConfig, AutoModel, AutoTokenizer
 
-    assert torch.cuda.device_count() > 0, 'Enable a GPU accelerator'
-    tok = AutoTokenizer.from_pretrained(model_dir)
+    mean_layers = sorted({int(v[1:]) for v in views if v.startswith('L')})
+    std_layers = sorted({int(v[3:]) for v in views if v.startswith('std')})
+    tok = AutoTokenizer.from_pretrained(path)
     tok.padding_side = 'right'
     if tok.pad_token is None:
         tok.pad_token = tok.eos_token
-    lengths = np.array([len(ids) for ids in tok(texts, add_special_tokens=False)['input_ids']])
-    order = np.argsort(-lengths)  # longest first: any OOM shows up immediately
+    cfg = AutoConfig.from_pretrained(path)
+    tcfg = cfg.get_text_config() if hasattr(cfg, 'get_text_config') else cfg
+    depth = max(mean_layers + std_layers)
+    tcfg.num_hidden_layers = depth
+    if getattr(tcfg, 'layer_types', None) is not None:
+        tcfg.layer_types = tcfg.layer_types[:depth]
+    model = AutoModel.from_pretrained(path, config=cfg, dtype=torch.float16, device_map='auto').eval()
+    if hasattr(model, 'language_model'):
+        model = model.language_model
+    add_bos = tok.bos_token_id is not None and tok('a')['input_ids'][:1] == [tok.bos_token_id]
+    first = model.get_input_embeddings().weight.device
+    order = np.argsort([-len(t) for t in all_texts])
+    feats = {v: np.zeros((len(all_texts), tcfg.hidden_size), dtype=np.float32) for v in views}
 
+    @torch.inference_mode()
     def run(rows, dtype):
-        model = AutoModel.from_pretrained(model_dir, dtype=dtype, device_map='auto').eval()
-        first = next(model.parameters()).device
-        out = np.zeros((len(rows), len(SAVE_LAYERS), model.config.hidden_size), dtype=np.float32)
         for b in range(0, len(rows), BATCH):
             idx = rows[b:b + BATCH]
-            enc = tok([texts[i] for i in idx], return_tensors='pt', padding=True, truncation=True,
-                      max_length=MAX_LEN, add_special_tokens=False).to(first)
-            with torch.inference_mode():
-                hs = model(**enc, output_hidden_states=True).hidden_states
-                for j, L in enumerate(SAVE_LAYERS):
-                    h = hs[L].float()
-                    m = enc['attention_mask'].unsqueeze(-1).to(h.device).float()
-                    out[b:b + len(idx), j] = ((h * m).sum(1) / m.sum(1)).cpu().numpy()
-        del model
-        gc.collect()
-        torch.cuda.empty_cache()
-        return out
+            enc = tok([all_texts[i] for i in idx], return_tensors='pt', padding=True, truncation=True,
+                      max_length=MAX_LEN, add_special_tokens=add_bos).to(first)
+            with torch.autocast('cuda', dtype=dtype):
+                hs = model(**enc, output_hidden_states=True, use_cache=False).hidden_states
+            m = enc['attention_mask'].unsqueeze(-1).float()
+            m[:, 0] = 0
+            for L in sorted(set(mean_layers + std_layers)):
+                h = hs[L].float()
+                mm = m.to(h.device)
+                mu = (h * mm).sum(1) / mm.sum(1).clamp(min=1)
+                if L in mean_layers:
+                    feats[f'L{L}'][idx] = mu.cpu().numpy()
+                if L in std_layers:
+                    var = (((h - mu[:, None]) ** 2) * mm).sum(1) / mm.sum(1).clamp(min=1)
+                    feats[f'std{L}'][idx] = var.sqrt().cpu().numpy()
+            del hs
 
-    E = np.zeros((len(texts), len(SAVE_LAYERS), 4096), dtype=np.float32)
-    E[order] = run(order, torch.float16)
-    bad = np.where(~np.isfinite(E).all(axis=(1, 2)))[0]
+    run(order, torch.float16)
+    bad = np.where(~np.all([np.isfinite(f).all(1) for f in feats.values()], axis=0))[0]
     if len(bad):
-        log(f'{len(bad)} non-finite fp16 rows; recomputing in bf16')
-        E[bad] = run(bad, torch.bfloat16)
-    assert np.isfinite(E).all()
-    log(f'embedded {len(texts)} texts; max tokens {lengths.max()}')
-    return E
-
-
-if USE_QWEN:
-    qwen_dir = find_qwen_dir()
-    log(f'qwen {qwen_dir}')
-    E = embed(list(texts) + list(test_texts), qwen_dir)
-    E_tr, E_te = E[:len(train)], E[len(train):]
-    del E
+        log(f'{len(bad)} non-finite rows; recomputing under bf16 autocast')
+        run(bad, torch.bfloat16)
+    for f in feats.values():
+        np.nan_to_num(f, copy=False, posinf=0, neginf=0)
+    del model
     gc.collect()
+    torch.cuda.empty_cache()
+    return feats
 
 # %% [markdown]
-# ## Branches
-# Qwen: StandardScaler + strongly regularised logistic head per layer, probabilities averaged.
-# SVM: case-sensitive char 1–5 + word 1–2 TF-IDF + style counts, sigmoid calibration on inner
-# prompt-grouped folds (whole pipeline refit per inner fold).
+# ## Heads
+# Plain heads: StandardScaler + strongly regularised logistic regression per view; the test side is
+# standardised with test statistics. Centred heads: training prompts centred within random chunks of
+# 2/3/4/6 passages (stacked), test passages centred within their topic cluster; singletons keep plain.
+# Log-probabilities are averaged over views.
 
 # %%
-def qwen_proba(E_fit, y_fit, E_pred):
-    if not USE_QWEN:
-        return np.full((len(E_pred), K), 1 / K)
-    P = np.zeros((len(E_pred), K))
-    for L in HEAD_LAYERS:
-        j = SAVE_LAYERS.index(L)
-        head = make_pipeline(StandardScaler(), LogisticRegression(C=QWEN_C, max_iter=5000))
-        head.fit(E_fit[:, j], y_fit)
-        assert list(head.classes_) == list(range(K))
-        P += head.predict_proba(E_pred[:, j]) / len(HEAD_LAYERS)
-    return P
-
-
 def center(X, groups_):
     X = X.copy()
     for g in np.unique(groups_):
@@ -186,27 +231,114 @@ def random_chunks(groups_, size, rng):
     return chunk
 
 
-def qwen_centred_proba(E_fit, y_fit, groups_fit, E_pred, clusters_pred, plain_pred):
-    """Heads on group-centred embeddings; rows in clusters smaller than MIN_CLUSTER keep `plain_pred`.
-    Training rows are centred within random chunks of each CENTRE_CHUNKS size and stacked."""
-    if not USE_QWEN:
-        return plain_pred
+def view_heads(X_tr, X_te):
+    sc = StandardScaler().fit(X_tr)
+    plain = LogisticRegression(C=HEAD_C, max_iter=3000).fit(sc.transform(X_tr), y)
+    te_std = (X_te - X_te.mean(0)) / (X_te.std(0) + 1e-6) if len(X_te) >= 50 else sc.transform(X_te)
+    lp_plain = plain.predict_log_proba(te_std)
     rng = np.random.default_rng(SEED)
-    chunkings = [random_chunks(groups_fit, size, rng) for size in CENTRE_CHUNKS]
-    y_stack = np.tile(y_fit, len(chunkings))
-    P = np.zeros((len(E_pred), K))
-    for L in CENTRED_LAYERS:
-        j = SAVE_LAYERS.index(L)
-        head = make_pipeline(StandardScaler(), LogisticRegression(C=CENTRED_C, max_iter=3000))
-        head.fit(np.concatenate([center(E_fit[:, j], ch) for ch in chunkings]), y_stack)
-        assert list(head.classes_) == list(range(K))
-        P += head.predict_proba(center(E_pred[:, j], clusters_pred)) / len(CENTRED_LAYERS)
-    small = np.unique(clusters_pred, return_inverse=True, return_counts=True)
-    small = small[2][small[1]] < MIN_CLUSTER
-    P[small] = plain_pred[small]
-    return P
+    chunkings = [random_chunks(groups, s, rng) for s in CENTRE_CHUNKS]
+    Xc = np.concatenate([center(X_tr, ch) for ch in chunkings])
+    sc_c = StandardScaler().fit(Xc)
+    cen = LogisticRegression(C=HEAD_C, max_iter=3000).fit(sc_c.transform(Xc), np.tile(y, len(chunkings)))
+    lp_cen = cen.predict_log_proba(sc_c.transform(center(X_te, test_clusters)))
+    lp_cen[single] = lp_plain[single]
+    return lp_plain, lp_cen
 
 
+COMP = {}
+if USE_GPU:
+    all_texts = list(texts) + list(test_texts)
+    for name, spec in BACKBONES.items():
+        try:
+            path = find_dir(spec['match'])
+            log(f'{name}: {path}')
+            feats = extract(path, spec['views'], all_texts)
+            log(f'{name}: features done')
+            parts = Parallel(n_jobs=4)(delayed(view_heads)(f[:len(train)], f[len(train):]) for f in feats.values())
+            COMP[f'{name}|plain'] = np.mean([p for p, _ in parts], 0)
+            COMP[f'{name}|centred'] = np.mean([c for _, c in parts], 0)
+            log(f'{name}: heads done')
+            del feats, parts
+            gc.collect()
+        except Exception:
+            log(f'!! {name} failed, skipped\n{traceback.format_exc()}')
+
+# %% [markdown]
+# ## LoRA fine-tuned Qwen3-8B-Base
+# Trained by `qasminumber/ntl-lora` on all training data: LoRA r=16 on every linear layer of the first
+# 24 blocks, LayerNorm + linear head over position-0-free mean pools of layers 2-24. Merged into the base
+# weights here (W += B·A·alpha/r).
+
+# %%
+def lora_logp(ckpt, cfg_json, model_dir, texts_):
+    import torch
+    import torch.nn.functional as F
+    from transformers import AutoConfig, AutoModel, AutoTokenizer
+
+    a = json.loads(Path(cfg_json).read_text())
+    assert a['labels'] == LABELS.tolist()
+    state = torch.load(ckpt, map_location='cpu')
+    cfg = AutoConfig.from_pretrained(model_dir)
+    cfg.num_hidden_layers = a['depth']
+    model = AutoModel.from_pretrained(model_dir, config=cfg, dtype=torch.float16, device_map={'': 'cuda:0'}).eval()
+    mods = dict(model.named_modules())
+    scale = a['alpha'] / a['r']
+    with torch.no_grad():
+        for k in [k for k in state if k.endswith('.lora_A')]:
+            name = k[len('backbone.'):-len('.lora_A')]
+            A = state[k].float().cuda()
+            B = state[k.replace('.lora_A', '.lora_B')].float().cuda()
+            W = mods[name].weight
+            W.add_(((B @ A) * scale).to(W.dtype))
+    H = cfg.hidden_size
+    norms = [torch.nn.LayerNorm(H).cuda() for _ in a['pool_layers']]
+    for i, n in enumerate(norms):
+        n.load_state_dict({'weight': state[f'norms.{i}.weight'], 'bias': state[f'norms.{i}.bias']})
+    Wh, bh = state['head.1.weight'].cuda(), state['head.1.bias'].cuda()
+    tok = AutoTokenizer.from_pretrained(model_dir)
+    pad = tok.pad_token_id if tok.pad_token_id is not None else tok.eos_token_id
+    ids = tok(list(texts_), add_special_tokens=False, truncation=True, max_length=a['max_len'] - 1)['input_ids']
+    ids = [x + [tok.eos_token_id] for x in ids]
+    order = np.argsort([-len(x) for x in ids])
+    out = np.zeros((len(ids), K), dtype=np.float32)
+    with torch.inference_mode():
+        for b in range(0, len(order), 16):
+            rows = order[b:b + 16]
+            L = max(len(ids[i]) for i in rows)
+            x = torch.full((len(rows), L), pad, dtype=torch.long)
+            m = torch.zeros((len(rows), L), dtype=torch.long)
+            for r, i in enumerate(rows):
+                x[r, :len(ids[i])] = torch.tensor(ids[i])
+                m[r, :len(ids[i])] = 1
+            x, m = x.cuda(), m.cuda()
+            with torch.autocast('cuda', dtype=torch.float16):
+                hs = model(input_ids=x, attention_mask=m, output_hidden_states=True, use_cache=False).hidden_states
+            mm = m.unsqueeze(-1).float()
+            mm[:, 0] = 0
+            z = torch.cat([nrm((hs[Lp].float() * mm).sum(1) / mm.sum(1).clamp(min=1))
+                           for nrm, Lp in zip(norms, a['pool_layers'])], -1)
+            out[rows] = F.log_softmax(z @ Wh.T + bh, -1).cpu().numpy()
+    del model
+    gc.collect()
+    torch.cuda.empty_cache()
+    return out
+
+
+if USE_GPU and WEIGHTS.get('lora', 0) > 0:
+    try:
+        ckpt = sorted(glob.glob('/kaggle/input/**/lora_full.pt', recursive=True))[0]
+        COMP['lora'] = lora_logp(ckpt, ckpt.replace('.pt', '.json'), find_dir(BACKBONES['qwen3-8b-base']['match']), test_texts)
+        log('lora done')
+    except Exception:
+        log(f'!! LoRA branch failed, skipped\n{traceback.format_exc()}')
+
+# %% [markdown]
+# ## Text branches
+# SVM: case-sensitive char 1-5 + word 1-2 TF-IDF + style counts, sigmoid calibration on inner
+# prompt-grouped folds. 4-view TF-IDF LR: char 3-5, word 1-3, word-shape text and function-word text.
+
+# %%
 class StyleCounts(TransformerMixin, BaseEstimator):
     def fit(self, X, y=None):
         return self
@@ -235,92 +367,49 @@ def make_svm():
     return Pipeline([('feats', feats), ('svm', LinearSVC(C=1.0, max_iter=5000, random_state=SEED))])
 
 
-def svm_proba(texts_fit, y_fit, groups_fit, texts_pred):
-    inner = list(GroupKFold(INNER_FOLDS).split(texts_fit, y_fit, groups_fit))
-    cal = CalibratedClassifierCV(make_svm(), method='sigmoid', cv=inner, ensemble=False)
-    cal.fit(texts_fit, y_fit)
-    assert list(cal.classes_) == list(range(K))
-    return cal.predict_proba(texts_pred)
+inner = list(GroupKFold(INNER_FOLDS).split(texts, y, groups))
+svm = CalibratedClassifierCV(make_svm(), method='sigmoid', cv=inner, ensemble=False).fit(texts, y)
+COMP['svm'] = np.log(np.clip(svm.predict_proba(test_texts), 1e-12, 1))
+log('svm done')
 
-
-def blend(p_svm, p_plain, p_centred):
-    """Weighted sum of log-probabilities (unnormalised; row shifts do not change the argmax)."""
-    lg = lambda p: np.log(np.clip(p, 1e-12, 1))
-    return W_SVM * lg(p_svm) + W_PLAIN * lg(p_plain) + W_CENTRED * lg(p_centred)
-
-# %% [markdown]
-# ## Topic clusters
-# Average-linkage clustering of content-word TF-IDF; each cluster approximates one unseen prompt.
-
-# %%
-def topic_clusters(texts_, thresh=CLUSTER_THRESH):
-    if len(texts_) < 2:
-        return np.ones(len(texts_), dtype=int)
-    X = TfidfVectorizer(stop_words='english', sublinear_tf=True).fit_transform(texts_)
-    D = np.clip(1 - (X @ X.T).toarray(), 0, None)
-    np.fill_diagonal(D, 0)
-    return fcluster(linkage(squareform(D, checks=False), method='average'), thresh, criterion='distance')
-
-
-# %% [markdown]
-# ## Prompt-grouped 5-fold CV (interactive runs only)
-
-# %%
-def bal_acc(P, idx=slice(None)):
-    return balanced_accuracy_score(y[idx], P[idx].argmax(1))
-
-
-if RUN_CV:
-    # Validation rows are centred within random 3-passage chunks of their text-recovered cluster,
-    # mimicking the ~2-3 passages per prompt the LB points to.
-    train_clusters = topic_clusters(texts)
-    val_groups = random_chunks(train_clusters, 3, np.random.default_rng(SEED + 1))
-    svm_parts = Parallel(n_jobs=min(N_FOLDS, os.cpu_count() or 1))(
-        delayed(svm_proba)(texts[f], y[f], groups[f], texts[v]) for f, v in folds)
-    oof_svm, oof_qwen, oof_qwen_c = (np.zeros((len(train), K)) for _ in range(3))
-    fold_id = np.zeros(len(train), dtype=int)
-    for i, ((f, v), p) in enumerate(zip(folds, svm_parts)):
-        oof_svm[v] = p
-        oof_qwen[v] = qwen_proba(E_tr[f], y[f], E_tr[v]) if USE_QWEN else 1 / K
-        oof_qwen_c[v] = (qwen_centred_proba(E_tr[f], y[f], groups[f], E_tr[v], val_groups[v], oof_qwen[v])
-                         if USE_QWEN else 1 / K)
-        fold_id[v] = i
-        log(f'fold {i}: svm {bal_acc(oof_svm, v):.4f} qwen {bal_acc(oof_qwen, v):.4f} '
-            f'qwen_centred {bal_acc(oof_qwen_c, v):.4f} '
-            f'blend {bal_acc(blend(oof_svm, oof_qwen, oof_qwen_c), v):.4f}')
-    oof_logp = blend(oof_svm, oof_qwen, oof_qwen_c)
-    lab = np.array([m.split('-')[0] for m in LABELS])
-    lg = lambda p: np.log(np.clip(p, 1e-12, 1))
-    metrics = {'svm': bal_acc(oof_svm), 'qwen': bal_acc(oof_qwen), 'qwen_centred_groups_of_3': bal_acc(oof_qwen_c),
-               'svm_plus_plain': bal_acc(0.5 * lg(oof_svm) + 0.5 * lg(oof_qwen)),
-               'three_way_groups_of_3': bal_acc(oof_logp),
-               'lab_accuracy': float((lab[oof_logp.argmax(1)] == lab[y]).mean())}
-    log(json.dumps(metrics, indent=1))
-    recall = pd.Series([(oof_logp.argmax(1)[y == k] == k).mean() for k in range(K)], index=LABELS)
-    print(recall.sort_values().round(3).to_string())
-    np.savez_compressed(OUT / 'oof.npz', labels=LABELS, y=y, ids=train.id.to_numpy(dtype=str), prompt_id=groups,
-                        fold=fold_id, svm=oof_svm, qwen=oof_qwen, qwen_centred=oof_qwen_c,
-                        train_clusters=train_clusters)
-    (OUT / 'cv_metrics.json').write_text(json.dumps(metrics, indent=2))
+FUNCTION_WORDS = set((
+    'a about above after again against all am an and any are as at be because been before being below between both '
+    'but by can could did do does doing down during each few for from further had has have having he her here hers '
+    'herself him himself his how i if in into is it its itself just me more most my myself no nor not now of off on '
+    'once only or other our ours ourselves out over own same she should so some such than that the their theirs them '
+    'themselves then there these they this those through to too under until up very was we were what when where which '
+    'while who whom why will with would you your yours yourself yourselves yet even still never always every rather '
+    'perhaps almost quite simply truly deeply instead whether though although thus hence therefore however').split())
+shape_text = lambda t: re.sub(r"[^\W\d_]+", lambda m: 'X' if m[0].isupper() else 'x', t)
+function_text = lambda t: ' '.join(w.lower() if w.lower() in FUNCTION_WORDS or not w.isalnum() else 'CONTENT'
+                                   for w in re.findall(r"\w+|[^\w\s]", t))
+if WEIGHTS.get('tfidf4', 0) > 0:
+    A, B = [], []
+    for fn, opts, w in [(lambda t: t, dict(analyzer='char', ngram_range=(3, 5), max_features=250000), 1.0),
+                        (lambda t: t, dict(analyzer='word', ngram_range=(1, 3), max_features=180000,
+                                           token_pattern=r"(?u)\b\w+\b|[^\w\s]"), 0.7),
+                        (shape_text, dict(analyzer='char', ngram_range=(2, 6), max_features=60000), 0.5),
+                        (function_text, dict(analyzer='word', ngram_range=(1, 3), max_features=50000, token_pattern=r"\S+"), 0.5)]:
+        v = TfidfVectorizer(min_df=2, sublinear_tf=True, lowercase=False, **opts)
+        A.append(v.fit_transform([fn(t) for t in texts]) * w)
+        B.append(v.transform([fn(t) for t in test_texts]) * w)
+    COMP['tfidf4'] = LogisticRegression(C=20, max_iter=3000).fit(hstack(A).tocsr(), y).predict_log_proba(hstack(B).tocsr())
+    del A, B
+    log('tfidf4 done')
 
 # %% [markdown]
-# ## Fit on all training data and write the submission
+# ## Blend and write the submission
+# Weighted sum of log-probabilities; branches that failed to run drop out.
 
 # %%
-test_clusters = topic_clusters(test_texts)
-sizes = np.bincount(test_clusters)[1:]
-p_svm = svm_proba(texts, y, groups, test_texts)
-p_qwen = qwen_proba(E_tr, y, E_te) if USE_QWEN else np.full((len(test), K), 1 / K)
-p_qwen_c = qwen_centred_proba(E_tr, y, groups, E_te, test_clusters, p_qwen) if USE_QWEN else p_qwen
-logP = blend(p_svm, p_qwen, p_qwen_c)
+used = {k: w for k, w in WEIGHTS.items() if k in COMP and w > 0}
+log(f'blend weights {used}')
+logP = sum(w * COMP[k] for k, w in used.items())
 pred = logP.argmax(1)
-log(f'test clusters {len(sizes)} | max size {sizes.max()} | singletons {(sizes == 1).sum()} | '
-    f'rows centred {(np.bincount(test_clusters)[test_clusters] >= MIN_CLUSTER).mean():.3f}')
 sub = pd.DataFrame({'id': test_ids, 'model': LABELS[pred]})
 assert list(sub.columns) == ['id', 'model'] and sub.id.is_unique and len(sub) == len(test)
 assert sub.model.isin(LABELS).all() and sub.notna().all().all()
 sub.to_parquet(OUT / 'submission.parquet', index=False)
-np.savez_compressed(OUT / 'test_proba.npz', labels=LABELS, ids=test_ids, svm=p_svm, qwen=p_qwen,
-                    qwen_centred=p_qwen_c, clusters=test_clusters)
-log(f'wrote {len(sub)} rows')
+np.savez_compressed(OUT / 'test_logp.npz', labels=LABELS, ids=test_ids, clusters=test_clusters, **COMP)
+log(f'wrote {len(sub)} rows; prediction histogram {np.bincount(pred, minlength=K).tolist()}')
 print(sub.head().to_string(index=False))

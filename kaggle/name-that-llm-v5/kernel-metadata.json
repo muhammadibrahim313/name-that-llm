@@ -4,18 +4,18 @@
   "code_file": "name-that-llm-v5.ipynb",
   "language": "python",
   "kernel_type": "notebook",
-  "is_private": true,
+  "is_private": false,
   "enable_gpu": true,
   "enable_tpu": false,
   "enable_internet": false,
   "keywords": [],
-  "dataset_sources": [],
+  "dataset_sources": ["bbucxi/qwen35-9b-safetensors"],
   "kernel_sources": [],
-  "competition_sources": [
-    "name-that-llm"
-  ],
+  "competition_sources": ["name-that-llm"],
   "model_sources": [
-    "qwen-lm/qwen-3/transformers/8b-base/1"
+    "qwen-lm/qwen-3/transformers/8b-base/1",
+    "qwen-lm/qwen-3/transformers/14b-base/1",
+    "google/gemma-4/transformers/gemma-4-12b/2"
   ],
   "docker_image": "",
   "machine_shape": "NvidiaTeslaT4"

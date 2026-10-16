@@ -105,13 +105,26 @@ def main():
         print(name, 'views', views, 'plain bacc', round(balanced_accuracy_score(y, plain[name].argmax(1)), 4), flush=True)
         cen = [np.zeros((len(p[2]), 18)) for p in pools]
         for v in views:
+            cache = HERE / 'cache' / f'cen_{name}_{v}_C{args.C}_s{args.seeds}.npz'
+            if cache.exists():
+                cz = np.load(cache)
+                for pi in range(len(pools)):
+                    cen[pi] += cz[f'p{pi}'] / len(views)
+                continue
             X = load_view(name, v)
             fits = Parallel(n_jobs=5)(delayed(fit_centred)(X, y, prompts, folds, k, args.C) for k in range(5))
+            per_view = []
             for pi, (kp, seed, idx, g, single) in enumerate(pools):
                 Xc = center(X[idx], g)
+                P = np.zeros((len(idx), 18))
                 for k, (sc, lr) in enumerate(fits):
                     m = folds[idx] == k
-                    cen[pi][m] += lr.predict_log_proba(sc.transform(Xc[m])) / len(views)
+                    P[m] = lr.predict_log_proba(sc.transform(Xc[m]))
+                per_view.append(P)
+                cen[pi] += P / len(views)
+            cache.parent.mkdir(exist_ok=True)
+            np.savez_compressed(cache, **{f'p{pi}': P for pi, P in enumerate(per_view)})
+            print(name, v, 'centred cached', flush=True)
         for pi, (kp, seed, idx, g, single) in enumerate(pools):
             cen[pi][single] = plain[name][idx][single]
         centred[name] = cen

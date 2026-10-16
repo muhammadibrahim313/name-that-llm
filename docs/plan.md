@@ -101,6 +101,18 @@ Downloaded to `external/public_nb/` with `kaggle kernels pull`. What they add on
 - Internet-off: prefer Kaggle Models (gpt-oss-20b/120b, Gemma 3/4, GLM-4, Moonlight-16B, all Qwen3 sizes). Otherwise download in an internet-on notebook without the competition attached, save to /kaggle/working (≤ 20 GB) or upload as a Kaggle Model/Dataset, and attach as an input.
 - Ideas ranked: (1) LoRA fine-tuning of 8B/9B; (2) "lab-sibling" open models (gpt-oss for OpenAI, Gemma for Google, GLM, Qwen, Moonlight/Kimi) used for features and token log-prob features; (3) extra data from the 18 APIs (budget is the user's call).
 
+### 2026-10-16 experiments
+
+| ID | Description | Result |
+|---|---|---|
+| exp008 | Test-time standardisation of plain-head features; logit exclusion within groups (V5 setup, k-sim) | Test-std: plain +0.9/+1.0, three-way +0.5/+0.5 at k=2/3. Exclusion: noise (α 0.1 ±0.4), harmful at α ≥ 0.2 |
+| exp009 | 4-view TF-IDF LR vs V1 SVM | tfidf4 0.385 (C=20) / 0.389 (C=50) vs SVM 0.372; with Qwen: +0.3 only |
+| exp010 | Per-layer scan, ntl-embed2 features (position 0 excluded), plain heads, train scaler / test-std | Best single layers (test-std): Gemma-4-12B L32 0.435, Qwen3-8B L8 0.432, Qwen3-14B L4 0.430, Qwen3.5-9B L18 0.425. Position-0 exclusion ≈ neutral for 8B. Token-std views weak (0.26–0.38) |
+| exp011 | Multi-backbone blend in k-sim (top-4 views per backbone, plain test-std + chunk-centred) | Top-4 plain: Qwen3.5 0.468, Gemma 0.465, 8B 0.464, 14B 0.461. SVM + Qwen3.5 (equal) k=2/3 0.532/0.529 vs V5 0.500/0.510. All 4 backbones + text, tuned: **0.528 / 0.542** (mean 0.535; 2 backbones gave 0.5345) |
+| V5 v2 | Pushed to the public kernel: 4 backbones + SVM + tfidf4, test-std, exp011 weights | pending |
+
+Extraction cost on T4 ×2 for 2,699 passages: Qwen3.5-9B 7 min, Qwen3-8B 4 min, Gemma-4-12B 6.5 min, Qwen3-14B 6.5 min (transformers 5.16.1, torch 2.11).
+
 ### LB lessons (2026-10-15)
 
 - The hidden test is **not** "many models per prompt" like train. Group-based tricks match the LB only if test prompts have ~2–3 passages each. Assignment is useless there; centring helps a little.
