@@ -1,0 +1,53 @@
+debv3l mean23 C=0.005: 0.4549
+debv3l style24 C=0.005: 0.4505
+debv3l mean23 C=0.002: 0.4482
+debv3l style23 C=0.005: 0.4464
+electl mean23 C=0.005: 0.4216
+electl mean21 C=0.005: 0.4197
+electl style23 C=0.005: 0.4186
+electl mean21 C=0.002: 0.4171
+desk style23 C=0.005: 0.4305
+desk mean23 C=0.005: 0.4227
+desk mean22 C=0.005: 0.416
+desk style23 C=0.002: 0.4093
+oof_encoders.npz
+run.py
+scan.json
+scan.txt
+debv3l views [('mean23', 0.005), ('style24', 0.005)] plain OOF 0.4638
+electl views [('mean23', 0.005), ('mean21', 0.005)] plain OOF 0.4334
+desk views [('style23', 0.005), ('mean23', 0.005)] plain OOF 0.4308
+full coverage plain, no encoders 0.4912
+  + debv3l plain w=0.5 0.5023
+  + debv3l plain w=1.0 0.5071
+  + debv3l plain w=2.0 0.5145
+  + electl plain w=0.5 0.4923
+  + electl plain w=1.0 0.4986
+  + electl plain w=2.0 0.5034
+  + desk plain w=0.5 0.4915
+  + desk plain w=1.0 0.493
+  + desk plain w=2.0 0.4986
+  + all three plain w=0.5 0.5056
+  + all three plain w=1.0 0.5179
+k-sim none {1: 0.4856, 2: 0.558, 3: 0.5372, 4: 0.5323}
+k-sim debv3l plain 0.5 centred 0 {1: 0.4876, 2: 0.5591, 3: 0.5388, 4: 0.5341} mean 0.5299
+k-sim debv3l plain 1 centred 0 {1: 0.4859, 2: 0.5562, 3: 0.5424, 4: 0.5371} mean 0.5304
+k-sim debv3l plain 0.5 centred 0.5 {1: 0.4824, 2: 0.5549, 3: 0.5409, 4: 0.54} mean 0.5296
+k-sim debv3l plain 1 centred 1 {1: 0.4868, 2: 0.5499, 3: 0.548, 4: 0.5457} mean 0.5326
+k-sim debv3l plain 1.5 centred 1 {1: 0.489, 2: 0.5566, 3: 0.5517, 4: 0.5479} mean 0.5363
+k-sim electl plain 0.5 centred 0 {1: 0.4825, 2: 0.561, 3: 0.5361, 4: 0.5319} mean 0.5279
+k-sim electl plain 1 centred 0 {1: 0.4911, 2: 0.561, 3: 0.5393, 4: 0.5344} mean 0.5314
+k-sim electl plain 0.5 centred 0.5 {1: 0.4919, 2: 0.5584, 3: 0.537, 4: 0.536} mean 0.5308
+k-sim electl plain 1 centred 1 {1: 0.4881, 2: 0.5531, 3: 0.5429, 4: 0.535} mean 0.5298
+k-sim electl plain 1.5 centred 1 {1: 0.4793, 2: 0.5529, 3: 0.5433, 4: 0.538} mean 0.5284
+k-sim desk plain 0.5 centred 0 {1: 0.4824, 2: 0.5542, 3: 0.5357, 4: 0.5341} mean 0.5266
+k-sim desk plain 1 centred 0 {1: 0.482, 2: 0.5487, 3: 0.5338, 4: 0.5317} mean 0.524
+k-sim desk plain 0.5 centred 0.5 {1: 0.4807, 2: 0.5526, 3: 0.5366, 4: 0.5328} mean 0.5257
+k-sim desk plain 1 centred 1 {1: 0.4659, 2: 0.5432, 3: 0.539, 4: 0.5366} mean 0.5212
+k-sim desk plain 1.5 centred 1 {1: 0.4664, 2: 0.5431, 3: 0.5364, 4: 0.5347} mean 0.5202
+k-sim all three plain 0.5 centred 0 {1: 0.4926, 2: 0.5555, 3: 0.5385, 4: 0.5374} mean 0.531
+k-sim all three plain 0.5 centred 0.5 {1: 0.4918, 2: 0.5566, 3: 0.5438, 4: 0.5479} mean 0.535
+k-sim all three plain 1 centred 0.5 {1: 0.4814, 2: 0.5599, 3: 0.5466, 4: 0.5475} mean 0.5338
+k-sim all three plain 1 centred 1 {1: 0.4649, 2: 0.5549, 3: 0.5515, 4: 0.5478} mean 0.5298
+
+[exited with code 0]

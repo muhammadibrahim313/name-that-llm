@@ -1,8 +1,8 @@
 # %% [markdown]
-# # Name That LLM v5 (version 5): LoRA Gemma-4-12B + Qwen3-8B, four frozen backbones, small-group centring
+# # Name That LLM v5 (version 6): LoRA Gemma-4-12B + Qwen3-8B, frozen LLMs + DeBERTa, distinct-author decoding
 #
 # Version 1 (public LB 0.475): calibrated SVM + Qwen3-8B-Base plain and chunk-centred heads.
-# Versions 2-5 add:
+# Versions 2-6 add:
 # * **Position-0-free pooling.** The first token is an attention sink with huge activations; mean pooling
 #   now skips it (and skips BOS where the tokenizer adds one).
 # * **More backbones**: Qwen3.5-9B, Gemma-4-12B and Qwen3-14B-Base next to Qwen3-8B-Base, each with
@@ -15,6 +15,10 @@
 #   for seeds 42 / 7, 0.489 averaged. Version 4 trains the two seeds in parallel, one per T4.
 # * **A LoRA fine-tune of Gemma-4-12B** (same recipe, input embedding trimmed to the tokens that occur so it
 #   fits a T4): 0.472 alone, but it agrees with the Qwen LoRAs on only ~63% of passages; with both Qwen seeds 0.498.
+# * **A frozen DeBERTa-v3-large** (version 6): mean pool of layer 23 and stop-word/punctuation pool of layer 24
+#   (0.464 alone), after Lucas Boesen's notebook. Full 5-fold CV of the frozen + text blend: 0.491 -> 0.515.
+# * **Distinct-author decoding** (version 6): exact marginals within topic clusters of 2-6 passages, under the
+#   constraint that one prompt's answers come from different models (Kirill Tymchishin's dynamic program).
 #
 # Validation: prompt-grouped 5-fold CV, with the hidden test simulated as 2-3 passages per unseen prompt
 # (the structure that matched every leaderboard result so far). Blend weights come from that simulation.
@@ -27,17 +31,21 @@
 # | Version 3 (fold 0, 20 random pools): + LoRA seed 42, weight 2-3 vs without | 0.542 vs 0.514 | 0.528 vs 0.528 |
 # | Version 4 (same pools): + LoRA seeds 42 and 7 averaged (seed 7 alone: 0.526 / 0.526) | 0.537 | 0.529 |
 # | Version 5 (same pools): + LoRA Gemma-4-12B (half the LoRA branch), LoRA weight 3 | 0.556 | 0.531 |
+# | Version 6 (same pools, k = 1/2/3/4): + distinct-author decoding | 0.486 / 0.558 / 0.537 / 0.532 | |
+# | Version 6: + DeBERTa-v3-large plain 2 / centred 1 | 0.502 / 0.560 / 0.556 / 0.550 | |
 #
-# Public LB: version 1 0.475, version 2 0.494, version 3 0.519.
+# Public LB: version 1 0.475, version 2 0.494, version 3 0.519, version 4 0.517.
 #
 # Single backbones, four best layers, plain heads with test standardisation (full 5-fold OOF):
 # Qwen3.5-9B 0.468, Gemma-4-12B 0.465, Qwen3-8B 0.464, Qwen3-14B 0.461. Text: SVM 0.372, 4-view TF-IDF 0.385.
 #
 # Settings: GPU T4 x2, internet off. Inputs: competition data, `qwen-lm/qwen-3/transformers/8b-base`,
 # `qwen-lm/qwen-3/transformers/14b-base`, `google/gemma-4/transformers/gemma-4-12b`,
-# dataset `bbucxi/qwen35-9b-safetensors`.
+# dataset `bbucxi/qwen35-9b-safetensors`, kernel output `lucasboesen/name-that-llm-extract-encoders2` (DeBERTa-v3-large).
 #
-# Credits: the Qwen3.5-9B / Gemma-4 direction, position-0-free pooling, test standardisation, the 4-view
+# Credits: the frozen DeBERTa encoder with style pooling (and its weights) from [Lucas Boesen](https://www.kaggle.com/code/lucasboesen/lora-x-adaptive-centering);
+# the exact distinct-author decoder from [Kirill Tymchishin](https://www.kaggle.com/code/kirilltym/0-520-conditional-author-decoding);
+# the Qwen3.5-9B / Gemma-4 direction, position-0-free pooling, test standardisation, the 4-view
 # TF-IDF and the LoRA recipe (first 24 layers, LayerNorm-pooled multi-layer head) come from [Ahmed Berat Özer's pipeline](https://www.kaggle.com/code/ahmedberatozer/name-that-llm-d);
 # the Qwen3-14B backbone from [Rudra's Qwen fusion](https://www.kaggle.com/code/rudrabhaskar/0-490-highest-public-notebook-qwen3-fusion)
 # and [Vladislav Lavrentev's ensemble](https://www.kaggle.com/code/lightningv08/name-that-llm-qwen-ensemble-0-516).
@@ -83,12 +91,17 @@ BACKBONES = {
     'gemma4-12b': dict(match=dict(path='gemma-4-12b'), views=['L14', 'L16', 'L20', 'L32']),
     'qwen3-14b-base': dict(match=dict(model_type='qwen3', hidden_size=5120, num_hidden_layers=40), views=['L4', 'L5', 'L6', 'L24']),
 }
+# Frozen encoders: two best views by prompt-grouped CV (exp017), heads at C=0.005. ELECTRA-large (0.433) and the
+# desklib detector (0.431) added nothing on top of DeBERTa in simulation, so their views are left empty.
+ENC_VIEWS = {'debv3l': ['mean23', 'style24'], 'electl': [], 'desk': []}
+ENC_C = 0.005
 # Log-space blend weights, from coordinate ascent on the 2-3-passages-per-prompt simulation (exp011).
 WEIGHTS = {'svm': 0.5, 'tfidf4': 1.0,
            'qwen35-9b|plain': 1.0, 'qwen35-9b|centred': 1.0,
            'qwen3-8b-base|plain': 0.5, 'qwen3-8b-base|centred': 0.25,
            'gemma4-12b|plain': 1.0, 'gemma4-12b|centred': 1.0,
            'qwen3-14b-base|plain': 1.5, 'qwen3-14b-base|centred': 1.0,
+           'debv3l|plain': 2.0, 'debv3l|centred': 1.0,
            'lora': 3.0}
 OUT = Path('/kaggle/working') if Path('/kaggle/working').exists() else Path('outputs')
 OUT.mkdir(parents=True, exist_ok=True)
@@ -239,16 +252,16 @@ def random_chunks(groups_, size, rng):
     return chunk
 
 
-def view_heads(X_tr, X_te):
+def view_heads(X_tr, X_te, C=HEAD_C):
     sc = StandardScaler().fit(X_tr)
-    plain = LogisticRegression(C=HEAD_C, max_iter=3000).fit(sc.transform(X_tr), y)
+    plain = LogisticRegression(C=C, max_iter=3000).fit(sc.transform(X_tr), y)
     te_std = (X_te - X_te.mean(0)) / (X_te.std(0) + 1e-6) if len(X_te) >= 50 else sc.transform(X_te)
     lp_plain = plain.predict_log_proba(te_std)
     rng = np.random.default_rng(SEED)
     chunkings = [random_chunks(groups, s, rng) for s in CENTRE_CHUNKS]
     Xc = np.concatenate([center(X_tr, ch) for ch in chunkings])
     sc_c = StandardScaler().fit(Xc)
-    cen = LogisticRegression(C=HEAD_C, max_iter=3000).fit(sc_c.transform(Xc), np.tile(y, len(chunkings)))
+    cen = LogisticRegression(C=C, max_iter=3000).fit(sc_c.transform(Xc), np.tile(y, len(chunkings)))
     lp_cen = cen.predict_log_proba(sc_c.transform(center(X_te, test_clusters)))
     lp_cen[single] = lp_plain[single]
     return lp_plain, lp_cen
@@ -264,6 +277,69 @@ if USE_GPU:
             feats = extract(path, spec['views'], all_texts)
             log(f'{name}: features done')
             parts = Parallel(n_jobs=4)(delayed(view_heads)(f[:len(train)], f[len(train):]) for f in feats.values())
+            COMP[f'{name}|plain'] = np.mean([p for p, _ in parts], 0)
+            COMP[f'{name}|centred'] = np.mean([c for _, c in parts], 0)
+            log(f'{name}: heads done')
+            del feats, parts
+            gc.collect()
+        except Exception:
+            log(f'!! {name} failed, skipped\n{traceback.format_exc()}')
+
+# %% [markdown]
+# ## Frozen bidirectional encoders
+# DeBERTa-v3-large, ELECTRA-large discriminator and the desklib AI-text detector (a DeBERTa-v3-large fine-tune),
+# fp32, masked mean over all tokens ("mean") or over stop-word and punctuation tokens only ("style"). Weights come
+# from Lucas Boesen's public kernel outputs; the idea and the style pooling from his
+# [LoRA x Adaptive Centering](https://www.kaggle.com/code/lucasboesen/lora-x-adaptive-centering).
+# Same plain and centred heads as the decoder backbones.
+
+# %%
+ENCODERS = {'debv3l': dict(dir='deberta-v3-large', views=ENC_VIEWS['debv3l']),
+            'electl': dict(dir='electra-large-discriminator', views=ENC_VIEWS['electl']),
+            'desk': dict(dir='desklib-detector', views=ENC_VIEWS['desk'])}
+
+
+def extract_encoder(path, views, all_texts, bs=16, max_len=512):
+    import torch
+    from sklearn.feature_extraction.text import ENGLISH_STOP_WORDS
+    from transformers import AutoModel, AutoTokenizer
+
+    tok = AutoTokenizer.from_pretrained(path)
+    model = AutoModel.from_pretrained(path, dtype=torch.float32).to('cuda:0').eval()
+    func = frozenset(ENGLISH_STOP_WORDS)
+    smask = torch.tensor([(t.strip().lower() in func) or bool(re.fullmatch(r'\s*[^\w\s]+\s*', t))
+                          for t in (tok.decode([i]) for i in range(len(tok)))], device='cuda:0')
+    feats = {v: np.zeros((len(all_texts), model.config.hidden_size), np.float32) for v in views}
+    order = np.argsort([len(t) for t in all_texts])
+    with torch.inference_mode():
+        for b0 in range(0, len(order), bs):
+            idx = order[b0:b0 + bs]
+            enc = tok([all_texts[i] for i in idx], padding=True, truncation=True, max_length=max_len,
+                      return_tensors='pt').to('cuda:0')
+            hs = model(**enc, output_hidden_states=True).hidden_states
+            m = enc['attention_mask'].unsqueeze(-1).float()
+            ms = m * smask[enc['input_ids']].unsqueeze(-1).float()
+            for v in views:
+                w = ms if v.startswith('style') else m
+                L = int(re.sub(r'\D', '', v))
+                feats[v][idx] = ((hs[L].float() * w).sum(1) / w.sum(1).clamp(min=1)).cpu().numpy()
+    del model
+    gc.collect()
+    torch.cuda.empty_cache()
+    return {v: np.nan_to_num(f) for v, f in feats.items()}
+
+
+if USE_GPU:
+    for name, spec in ENCODERS.items():
+        if not spec['views']:
+            continue
+        try:
+            hits = sorted(glob.glob(f'/kaggle/input/**/{spec["dir"]}/config.json', recursive=True))
+            assert hits, f'attach the kernel output holding {spec["dir"]}'
+            path = os.path.dirname(hits[0])
+            log(f'{name}: {path}')
+            feats = extract_encoder(path, spec['views'], all_texts)
+            parts = Parallel(n_jobs=4)(delayed(view_heads)(f[:len(train)], f[len(train):], ENC_C) for f in feats.values())
             COMP[f'{name}|plain'] = np.mean([p for p, _ in parts], 0)
             COMP[f'{name}|centred'] = np.mean([c for _, c in parts], 0)
             log(f'{name}: heads done')
@@ -527,14 +603,69 @@ if WEIGHTS.get('tfidf4', 0) > 0:
     log('tfidf4 done')
 
 # %% [markdown]
-# ## Blend and write the submission
-# Weighted sum of log-probabilities; branches that failed to run drop out.
+# ## Blend, distinct-author decoding, submission
+# Weighted sum of log-probabilities; branches that failed to run drop out. Then, inside every topic cluster of 2-6
+# test passages, the posterior (at temperature 0.25) is replaced by its exact marginals under the constraint that the
+# passages have distinct authors (one answer per model per prompt). Dynamic program from
+# [Kirill Tymchishin's conditional author decoding](https://www.kaggle.com/code/kirilltym/0-520-conditional-author-decoding).
+# Simulated gain at 1 / 2 / 3 / 4 passages per prompt: -0.1 / +0.2 / +0.7 / +1.4.
 
 # %%
+DECODE_T, DECODE_MAX = 0.25, 6
+
+
+def exclusive_marginals(p):
+    """Marginals of p (n passages x K authors) given that the n passages have distinct authors."""
+    p = p / p.sum(1, keepdims=True)
+    n, k = p.shape
+    if n <= 1:
+        return p.copy()
+    full = (1 << n) - 1
+    f, b = np.zeros((k + 1, 1 << n)), np.zeros((k + 1, 1 << n))
+    f[0, 0] = b[k, 0] = 1.0
+    for c in range(k):  # forward: authors < c assigned to the passage subset `mask`
+        f[c + 1] = f[c]
+        for mask in range(1, full + 1):
+            for i in range(n):
+                if mask & 1 << i:
+                    f[c + 1, mask] += p[i, c] * f[c, mask ^ 1 << i]
+    for c in range(k - 1, -1, -1):  # backward: authors >= c
+        b[c] = b[c + 1]
+        for mask in range(1, full + 1):
+            for i in range(n):
+                if mask & 1 << i:
+                    b[c, mask] += p[i, c] * b[c + 1, mask ^ 1 << i]
+    z = f[k, full]
+    if z <= np.finfo(float).tiny:
+        return p.copy()
+    q = np.zeros_like(p)
+    for i in range(n):
+        rest = full ^ 1 << i
+        for c in range(k):
+            s = rest
+            while True:
+                q[i, c] += p[i, c] * f[c, s] * b[c + 1, rest ^ s] / z
+                if s == 0:
+                    break
+                s = s - 1 & rest
+    return q / q.sum(1, keepdims=True)
+
+
+def distinct_author_decode(S, groups_):
+    P = np.exp(DECODE_T * (S - S.max(1, keepdims=True)))
+    P /= P.sum(1, keepdims=True)
+    for g in np.unique(groups_):
+        m = np.flatnonzero(groups_ == g)
+        if 1 < len(m) <= DECODE_MAX:
+            P[m] = exclusive_marginals(P[m])
+    return P
+
+
 used = {k: w for k, w in WEIGHTS.items() if k in COMP and w > 0}
 log(f'blend weights {used}')
 logP = sum(w * COMP[k] for k, w in used.items())
-pred = logP.argmax(1)
+pred = distinct_author_decode(logP, test_clusters).argmax(1)
+log(f'distinct-author decoding changed {(pred != logP.argmax(1)).sum()} of {len(pred)} predictions')
 sub = pd.DataFrame({'id': test_ids, 'model': LABELS[pred]})
 assert list(sub.columns) == ['id', 'model'] and sub.id.is_unique and len(sub) == len(test)
 assert sub.model.isin(LABELS).all() and sub.notna().all().all()
