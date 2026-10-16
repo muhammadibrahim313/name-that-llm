@@ -1,0 +1,7 @@
+external 24025 one paragraph 1391
+train only: 0.3111
+ext w=1: 0.2519
+ext w=0.3: 0.2841
+ext one-paragraph w=1: 0.2782
+
+[exited with code 0]
