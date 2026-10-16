@@ -1,0 +1,20 @@
+{
+ "k=2 plain lora=0": 0.4902,
+ "k=2 plain+centred lora=0": 0.5144,
+ "k=2 plain lora=1": 0.5146,
+ "k=2 plain+centred lora=1": 0.5323,
+ "k=2 plain lora=2": 0.5315,
+ "k=2 plain+centred lora=2": 0.5416,
+ "k=2 plain lora=3": 0.5274,
+ "k=2 plain+centred lora=3": 0.543,
+ "k=2 lora alone": 0.5058,
+ "k=3 plain lora=0": 0.4566,
+ "k=3 plain+centred lora=0": 0.528,
+ "k=3 plain lora=1": 0.4906,
+ "k=3 plain+centred lora=1": 0.5297,
+ "k=3 plain lora=2": 0.5162,
+ "k=3 plain+centred lora=2": 0.5274,
+ "k=3 plain lora=3": 0.5089,
+ "k=3 plain+centred lora=3": 0.5282,
+ "k=3 lora alone": 0.502
+}
