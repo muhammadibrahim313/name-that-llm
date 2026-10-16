@@ -113,7 +113,8 @@ Downloaded to `external/public_nb/` with `kaggle kernels pull`. What they add on
 | V5 v2 | Public kernel version 2: 4 backbones + SVM + tfidf4, test-std, exp011 weights | k-sim 0.528 / 0.542; Kaggle run 34 min on the 3-row test; LB pending |
 | exp012c | ntl-lora v2, fold 0: 5 epochs; seed 7 (3 epochs) | 5 epochs overfit: holdout 0.269 → 0.365 → 0.439 → **0.463** → 0.456, nll worse (2.10 vs 1.53). Seed 7: 0.463 (seed 42: 0.485); averaged 0.489, argmax agreement only 75%. In the blend (20 pools, plain+centred, w 2-3): s42 0.542/0.527, s7 0.526/0.526 (best w=1: 0.532/0.528), average 0.537/0.529 → seed ensemble ≈ +0.3 over the expected single seed, mostly variance reduction. LoRA adds nothing at k=3 in every variant |
 | V5 v3 | Version 2 + LoRA trained in-notebook (weight 2.5) | Kaggle run 74 min on the 3-row test (LoRA 3 epochs on all 2,699 rows: 42 min, loss 2.94 → 1.56 → 0.58), no branch failed; submitted 02:17 UTC (ref 57251506): **LB 0.519** (v1 0.475; best public notebook 0.522, top 0.539) |
-| V5 v4 | Version 3 with two LoRA seeds (42, 7) trained in parallel threads, one per T4, log-probs averaged | Kaggle run pending |
+| V5 v4 | Version 3 with two LoRA seeds (42, 7) trained in parallel threads, one per T4, log-probs averaged | Kaggle run 79 min on the 3-row test (both seeds trained together in 45 min; seed-42 losses match v3), no branch failed; LB pending |
+| V5 v2 | (ablation of v3 without LoRA) | submitted 04:29 UTC (ref 57254832), LB pending |
 
 Extraction cost on T4 ×2 for 2,699 passages: Qwen3.5-9B 7 min, Qwen3-8B 4 min, Gemma-4-12B 6.5 min, Qwen3-14B 6.5 min (transformers 5.16.1, torch 2.11).
 
