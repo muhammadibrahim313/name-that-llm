@@ -128,7 +128,7 @@ Full text: `about competition/discussions_2026-10-16/all_threads.md` (raw JSON n
 | exp013 | ntl-lora v3, fold 0: LoRA on Gemma-4-12B (depth 24) and Qwen3-14B-Base (depth 16), vocab trimmed (262k → 20k / 152k → 18k ids; 10.4 / 10.1 GiB after load; 44 / 40 min per fold) | Gemma **0.472** (nll 1.53), 14B 0.432. Argmax agreement Gemma vs Qwen LoRAs 0.62-0.64 (Qwen pairs 0.72-0.77). LoRA-only ensembles: s42+s7+gem 0.498, +q14 0.483. Blend (20 pools, plain+centred) k=2/k=3: s42+s7 0.537/0.529; ((s42+s7)/2+gem)/2 at w=3 **0.556/0.531** (w=4 0.553/0.532); (s42+s7+gem)/3 w=3 0.556/0.531; gem alone w=4 0.551/0.528 |
 | V5 v4 LB | submitted 05:49 UTC (ref 57256985) | **LB 0.517** (v3 0.519): seed averaging is within LB noise (±1 point on ~1,600 public rows), as expected |
 | exp014 | External corpus as extra training data (text probe) | Hurts: 0.311 → 0.252 / 0.284 / 0.278 (see Discussions) |
-| V5 v5 | v4 + Gemma-4-12B LoRA (seed 42), runs scheduled on a T4 pool; LoRA branch = gem 1/2 + q8 seeds 1/4 each, weight 3 | Kaggle run pending |
+| V5 v5 | v4 + Gemma-4-12B LoRA (seed 42), runs scheduled on a T4 pool; LoRA branch = gem 1/2 + q8 seeds 1/4 each, weight 3 | Kaggle run 125 min on the 3-row test (frozen 30 min; LoRA 91 min: Gemma on cuda:0 53 min at 10.4 GiB, Qwen seeds back to back on cuda:1, 45 min each at 8.9 GiB), 3 of 3 runs, no branch failed; hidden run ≈ 3.1 h; LB pending |
 
 Extraction cost on T4 ×2 for 2,699 passages: Qwen3.5-9B 7 min, Qwen3-8B 4 min, Gemma-4-12B 6.5 min, Qwen3-14B 6.5 min (transformers 5.16.1, torch 2.11).
 
