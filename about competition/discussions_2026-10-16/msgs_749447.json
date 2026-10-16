@@ -1,0 +1,135 @@
+[
+  {
+    "id": 3538885,
+    "authorName": "",
+    "postDate": "2026-10-14T23:17:18.603000",
+    "votes": 63,
+    "content": "<p>Someone who has 1M training examples per model will find more patterns than someone with 100K training examples per model. Is paying model providers for data generation going to be the key to winning?</p>"
+  },
+  {
+    "id": 3538908,
+    "authorName": "",
+    "postDate": "2026-10-15T00:48:39.137000",
+    "votes": 5,
+    "content": "<p>I agree with you.</p>\n<p>I think, in a real-world context, there should be some degree of domain gap between the training data and the test data in this competition.\nIgnoring the cost,  the simplest way to eliminate this gap is to obtain the training data directly via LLMs' API. </p>"
+  },
+  {
+    "id": 3538910,
+    "authorName": "",
+    "postDate": "2026-10-15T00:51:50.283000",
+    "votes": 5,
+    "content": "<p>Could the organizers clarify whether participants are allowed to generate additional training data by calling LLM APIs themselves? The provided training set contains only around 150 unique prompts, which is clearly quite limited.</p>\n<p>More specifically, how exactly will the \"Reasonableness Standard\" in Section 8.2 be defined and applied? Is there a specific cost threshold for API usage, and would generating additional training data through paid LLM APIs be considered acceptable under this standard?</p>"
+  },
+  {
+    "id": 3538911,
+    "authorName": "",
+    "postDate": "2026-10-15T00:55:47.653000",
+    "votes": 2,
+    "content": "<p>There is a $100 per month token opportunity on <a href=\"https://www.kaggle.com/benchmarks\" target=\"_blank\">https://www.kaggle.com/benchmarks</a> for the different APIs</p>"
+  },
+  {
+    "id": 3538994,
+    "authorName": "",
+    "postDate": "2026-10-15T05:24:20.443000",
+    "votes": 1,
+    "content": "<p>This won't be enough for the data extraction\u2026\nAlso if we were to waste personal money for this, why not Kaggle provide it and ringfence the assignment to external datasets <a href=\"/jazivxt\" target=\"_blank\">@jazivxt</a>? </p>"
+  },
+  {
+    "id": 3538930,
+    "authorName": "",
+    "postDate": "2026-10-15T01:53:40.427000",
+    "votes": 3,
+    "content": "<p>You can't prove that some team were using the exact data they say, unless you run their pipeline E2E and obtain v close weights. So idk how this will be invoked correctly</p>"
+  },
+  {
+    "id": 3538953,
+    "authorName": "",
+    "postDate": "2026-10-15T03:45:25.673000",
+    "votes": 0,
+    "content": "<p>Exactly, like RSNA\u2026 and that earlier petfinder competition (then people realized even winning solutions could use external data without anyone noticing).</p>"
+  },
+  {
+    "id": 3538921,
+    "authorName": "",
+    "postDate": "2026-10-15T01:17:39.267000",
+    "votes": 13,
+    "content": "<p>I almost made a post asking to rename this competition to the 'Pay That LLM' competition</p>"
+  },
+  {
+    "id": 3538929,
+    "authorName": "",
+    "postDate": "2026-10-15T01:47:08.257000",
+    "votes": 5,
+    "content": "<p>Official sponsor of the competition: Google</p>\n<p>Shadow sponsors of the competition: OpenAI, Anthropic~~~</p>\n<p>Qwen, GLM, Kiwi were added to cover tracks : )</p>"
+  },
+  {
+    "id": 3538985,
+    "authorName": "",
+    "postDate": "2026-10-15T05:01:39.723000",
+    "votes": 2,
+    "content": "<p>Why not have Qwen, GLM, Kiwi\u2026 only and remove the rest? Whatever method works for these will work for others also <a href=\"/samson8\" target=\"_blank\">@samson8</a> ?</p>"
+  },
+  {
+    "id": 3538984,
+    "authorName": "",
+    "postDate": "2026-10-15T04:58:47.967000",
+    "votes": 5,
+    "content": "<p>The competition hosts should provide us with enough data, otherwise the winners might have to spend more than they win (and pay taxes).</p>\n<p><img src=\"https://www.googleapis.com/download/storage/v1/b/kaggle-forum-message-attachments/o/inbox%2F2411334%2F6621e3bb79584ebc77b327374a03132c%2FScreenshot%20from%202026-10-15%2010-26-47.png?generation=1792040292258956&amp;alt=media\" alt=\"\"></p>\n<p><img src=\"https://www.googleapis.com/download/storage/v1/b/kaggle-forum-message-attachments/o/inbox%2F2411334%2F1fd0611c828a45eaab65a94006318605%2FScreenshot%20from%202026-10-15%2010-27-04.png?generation=1792040303369541&amp;alt=media\" alt=\"\"></p>"
+  },
+  {
+    "id": 3539085,
+    "authorName": "",
+    "postDate": "2026-10-15T10:23:22.917000",
+    "votes": 1,
+    "content": "<p>You guys pay taxes?</p>"
+  },
+  {
+    "id": 3539086,
+    "authorName": "",
+    "postDate": "2026-10-15T10:32:38.163000",
+    "votes": 1,
+    "content": "<p>I wonder whoever owns an model router website shall win this competition.\nGoogle Owns a significant stake in Anthropic, and provides a significant portion of TPUs to Anthropic. </p>"
+  },
+  {
+    "id": 3539087,
+    "authorName": "",
+    "postDate": "2026-10-15T10:33:37.960000",
+    "votes": 8,
+    "content": "<p>Yes. It's rare to see so blatant 'pay to win' competition as this one \ud83e\udd23\ud83e\udd23\nAlthough even if we got a large dataset participant can still generate more for an advantage\u2026and then if we have huge amount of data the barrier would just move to pay to win for compute, hehe</p>"
+  },
+  {
+    "id": 3539095,
+    "authorName": "",
+    "postDate": "2026-10-15T10:57:49.107000",
+    "votes": 10,
+    "content": "<p>ban external data or this competition</p>"
+  },
+  {
+    "id": 3539339,
+    "authorName": "",
+    "postDate": "2026-10-15T19:32:20.993000",
+    "votes": 1,
+    "content": "<p>Then this will become a lora tuning assignment <a href=\"/mrinath\" target=\"_blank\">@mrinath</a> </p>"
+  },
+  {
+    "id": 3539180,
+    "authorName": "",
+    "postDate": "2026-10-15T14:23:22.893000",
+    "votes": 2,
+    "content": "<p>To be honest, I don't even understand the point of this competition\u2014after all, aren't these companies just distilling each other's models?  (These AI companies are accusing each other on social media like this.)</p>"
+  },
+  {
+    "id": 3539324,
+    "authorName": "",
+    "postDate": "2026-10-15T19:06:40.740000",
+    "votes": 4,
+    "content": "<p>At the same time, the Smart Buildings competition doesn\u2019t award medals, even though it\u2019s genuinely interesting and doesn\u2019t require spending $5k on data just to get started.</p>"
+  },
+  {
+    "id": 3539385,
+    "authorName": "",
+    "postDate": "2026-10-15T21:00:45.343000",
+    "votes": 0,
+    "content": "<ul>\n<li><p>\"You distilled our models.\"</p></li>\n<li><p>\"We didn't , we are inocent.\"</p></li>\n<li><p>\"Proove that in court.\"</p></li>\n<li><p>\"See , in this competition , guys developed models to keep a model accountable based on the response.\"</p></li>\n<li><p>\"According to it all top 10 solutions , out of , 6 says model X distilled model Y\" .</p></li>\n<li><p>\"But what if it is a false positive.\"</p></li>\n<li><p>\"That true negative model is sitting in the corner!\"</p></li>\n<li><p>\"What's that and why it is there. This is a court and not a data science lab.\"</p></li>\n<li><p>\"We dont care - pay the fine.\"</p></li>\n</ul>\n<p>I mean , I am still surprised , that another competition about buildings was way meaningful . But it is sitting there in community competitions .</p>\n<h2>Edit</h2>\n<p>On a serious note it would create a bias if you add more data , because the thing is you have 4000 questions in background test set , and they have their own responses , with their own prompts , if the pattern between your responses and prompts  , and their responses and prompts , it might become too much different . The way you will use LLM apis and the way they might have generated test set can vary a lot in my opinion , you can never know how they generated , but still having more data can give advantage , but i am still not sure if it will \"worth\" it .</p>"
+  }
+]

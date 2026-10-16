@@ -1,0 +1,9 @@
+[
+  {
+    "id": 3539187,
+    "authorName": "",
+    "postDate": "2026-10-15T14:44:35.230000",
+    "votes": 1,
+    "content": "<p>Quick finding that may save you some time.</p>\n<p>Every prompt in train is answered exactly once by each of the 18 models (2,699 passages / 150 prompts). That makes a random K-fold misleading \u2013 but in the opposite direction from usual.</p>\n<p>With a random split, the passage you validate on has its 17 \"siblings\" (same prompt, other models) in train. Topic words were seen only with other labels, so they push the prediction away from the true model.</p>\n<p>Same TF-IDF + stylometry model, balanced accuracy:</p>\n<ul>\n<li>StratifiedKFold (random): 0.217</li>\n<li>StratifiedGroupKFold by prompt_id: 0.369</li>\n<li>Public LB of the same model: 0.355</li>\n</ul>\n<p>The group split tracks the LB within 0.014, the random split misses it by 0.14. If you tune on a random split, you may be throwing away ideas that actually work.</p>\n<p>Two more things from the out-of-fold analysis:</p>\n<ul>\n<li>The lab is much easier than the exact model: lab-level balanced accuracy 0.587 vs 0.369. About half of all errors stay inside the same lab \u2013 the three Gemini Flash models confuse each other most.</li>\n<li>Both GLM models are most often mistaken for claude-opus-5.</li>\n</ul>\n<p>Full notebook with the comparison, style heatmap and confusion analysis:\n<a href=\"https://www.kaggle.com/code/alekseyosipenko/name-that-llm-honest-cv-by-prompt-stylometry\" target=\"_blank\">https://www.kaggle.com/code/alekseyosipenko/name-that-llm-honest-cv-by-prompt-stylometry</a></p>\n<p>Curious whether others see the same gap with embedding-based models.</p>"
+  }
+]

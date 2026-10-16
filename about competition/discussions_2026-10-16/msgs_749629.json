@@ -1,0 +1,23 @@
+[
+  {
+    "id": 3539242,
+    "authorName": "",
+    "postDate": "2026-10-15T16:27:34.560000",
+    "votes": 7,
+    "content": "<p>I collected an external response corpus for <strong>Name That LLM</strong>, organized as:</p>\n<p><code>id</code> \u00b7 <code>prompt</code> \u00b7 <strong>18 model-name columns</strong></p>\n<p><a href=\"https://www.kaggle.com/datasets/olegzholobov/name-that-llm-response-corpus\" target=\"_blank\"><strong>Dataset</strong></a> \u00b7 <a href=\"https://www.kaggle.com/code/olegzholobov/name-that-llm-wide-data-overview\" target=\"_blank\"><strong>Overview notebook</strong></a> \u00b7 <a href=\"https://www.kaggle.com/code/olegzholobov/name-that-llm-seaborn-nlp-explorer\" target=\"_blank\"><strong>Seaborn NLP explorer</strong></a></p>\n<table>\n<thead>\n<tr>\n<th>External view</th>\n<th>Unique responses</th>\n<th>Wide rows</th>\n</tr>\n</thead>\n<tbody>\n<tr>\n<td>Full corpus</td>\n<td><strong>135,171</strong></td>\n<td>70,980</td>\n</tr>\n<tr>\n<td>40\u2013250-word candidates</td>\n<td><strong>24,015</strong></td>\n<td>13,642</td>\n</tr>\n</tbody>\n</table>\n<p><strong>1,902 prompt groups have answers from all 18 models.</strong> Source URLs, model-label evidence and quality flags are preserved. The latest additions include Artificial Analysis, Novigens, APIFlow, JetBrains and RISE releases.</p>\n<p><strong>Overlap check:</strong> no exact or normalized matches with 2,699 original training answers, and no complete original answer found inside a longer external response. Candidate-based similarity checks also found no matches at 90%; this does not rule out every paraphrase.</p>\n<p>The notebooks keep original and external data separate. Original data loads through the competition attachment; missing prompt wording remains null. The NLP notebook has nine charts covering length, vocabulary, punctuation and prompt coverage.</p>\n<p><strong>Start with</strong> <code>external_short_wide.parquet</code>. Full data includes code, categorical and multimodal answers. A separate Luna quarantine has weaker labels and is excluded from default analysis.</p>\n<p>For validation, group by prompt and keep duplicate responses together. Shared prompts may have different system/history settings. Source licenses vary; see provenance and README.</p>"
+  },
+  {
+    "id": 3539627,
+    "authorName": "",
+    "postDate": "2026-10-16T07:18:41.063000",
+    "votes": 1,
+    "content": "<p>may i know where and how you grab so valuable data, it is helpful</p>"
+  },
+  {
+    "id": 3539632,
+    "authorName": "",
+    "postDate": "2026-10-16T07:29:57.500000",
+    "votes": 0,
+    "content": "<p>Mostly from public Hugging Face datasets, GitHub evaluation logs, etc. I preserve each source\u2019s license metadata.</p>"
+  }
+]

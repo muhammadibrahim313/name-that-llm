@@ -1,0 +1,16 @@
+[
+  {
+    "id": 3539534,
+    "authorName": "",
+    "postDate": "2026-10-16T04:58:36.787000",
+    "votes": 0,
+    "content": "<p>Has anyone tried system 1 decision models such as laya? I tried some simple fine-tuning on it but couldn\u2019t get good CV score. <a href=\"https://huggingface.co/convaiinnovations/laya\" target=\"_blank\">https://huggingface.co/convaiinnovations/laya</a> </p>"
+  },
+  {
+    "id": 3539617,
+    "authorName": "",
+    "postDate": "2026-10-16T06:56:17.300000",
+    "votes": 0,
+    "content": "<p>Laya is built on ModernBERT, I think ModernBERT based stacks are not going to give you the best scores, Qwen based models are atleast as far as I can see beating ModernBERT</p>"
+  }
+]

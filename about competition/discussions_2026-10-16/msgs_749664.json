@@ -1,0 +1,9 @@
+[
+  {
+    "id": 3539291,
+    "authorName": "",
+    "postDate": "2026-10-15T18:03:13.940000",
+    "votes": 0,
+    "content": "<p>Hi hosts, thanks for putting this one together, really fun problem.\nI know the paid API question is already being discussed, so I'll skip that. A few other things I couldn't find answers to:</p>\n<ol>\n<li>Licenses on public external data. Some of the public datasets people are sharing pull from sources with mixed licenses (some look non-commercial). Since winners have to open-source their solution, is it fine to train on public data with a non-commercial / research-only license, or does it need to be compatible with the winning solution's license?</li>\n<li>Kaggle Benchmarks credits. Someone mentioned the monthly API credits you get through Kaggle Benchmarks. Are we allowed to use those to generate training data here? And if so, would we need to publish that data?</li>\n<li>How the test set was generated. Was the hidden test made the same way as train? Same generation settings / system prompt, same length limits, and every test prompt answered once by all 18 models? Also curious whether the public/private split is by prompt or by passage.\nThanks in advance!</li>\n</ol>"
+  }
+]

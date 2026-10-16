@@ -1,0 +1,9 @@
+[
+  {
+    "id": 3539217,
+    "authorName": "",
+    "postDate": "2026-10-15T15:39:55.207000",
+    "votes": 1,
+    "content": "<p>Hi, and thanks for hosting this competition.</p>\n<p>I\u2019d like to clarify how Section 6 (External Data and Tools) applies to data generated with the candidate models\u2019 own APIs.</p>\n<p>1) If a participant generates additional passages by querying some of the 18 candidate models through their paid APIs, is that allowed under the Reasonableness Standard, or does the data need to be publicly available to all participants?</p>\n<p>2) If it is allowed, do we have to publish the generated dataset (e.g. on Kaggle Datasets or in the forum) before a certain date, or is that only required as part of the winners\u2019 obligations in Section 2.8?</p>\n<p>3)Is there a cost threshold the host considers \u201cminimal cost\u201d for API usage of this kind?</p>\n<p>A clear answer would help everyone plan on equal terms, since several threads are already discussing whether the competition becomes pay-to-win.</p>\n<p>Thanks!</p>"
+  }
+]

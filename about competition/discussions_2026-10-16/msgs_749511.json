@@ -1,0 +1,9 @@
+[
+  {
+    "id": 3539024,
+    "authorName": "",
+    "postDate": "2026-10-15T07:08:53.343000",
+    "votes": 6,
+    "content": "<p>Hi all,\nHas anyone experimented with the PersonalLLM dataset on Hugging Face for this competition?</p>\n<p><a href=\"https://huggingface.co/datasets/namkoong-lab/PersonalLLM\" target=\"_blank\">https://huggingface.co/datasets/namkoong-lab/PersonalLLM</a></p>\n<p>Quick summary:\n~10k prompts</p>\n<p>Each prompt has 8 responses from different models (GPT-4o, Claude 3 Opus/Sonnet, Gemini 1.5 Pro, Llama-3-70B, Mixtral, etc.)</p>\n<p>Model names are clearly labeled</p>\n<p>Curious if anyone has already used it for training or style analysis. Does it help much given the model gap with the 18 target models here?</p>\n<p>Any major issues with length or domain shift?</p>\n<p>Would appreciate any feedback from people who\u2019ve tried it.</p>\n<p>Thanks!\ud83e\udd13</p>"
+  }
+]

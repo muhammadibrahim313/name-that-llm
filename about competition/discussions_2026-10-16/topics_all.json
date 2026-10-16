@@ -1,0 +1,98 @@
+[
+ {
+  "id": 749382,
+  "title": "How to get started + Competition's Official Discord",
+  "authorName": "",
+  "commentCount": 2,
+  "votes": 8,
+  "postDate": "2026-10-14T19:46:35.777000"
+ },
+ {
+  "id": 749447,
+  "title": "Will the winner just be whoever can get the most amount of extra training data?",
+  "authorName": "",
+  "commentCount": 18,
+  "votes": 63,
+  "postDate": "2026-10-14T23:17:18.602000"
+ },
+ {
+  "id": 749455,
+  "title": "  Reconstructed train prompts for all 150 prompt_ids (dataset + method)",
+  "authorName": "",
+  "commentCount": 0,
+  "votes": 13,
+  "postDate": "2026-10-15T00:50:12.986000"
+ },
+ {
+  "id": 749494,
+  "title": "You are absolutely right!",
+  "authorName": "",
+  "commentCount": 0,
+  "votes": 4,
+  "postDate": "2026-10-15T05:07:10.196000"
+ },
+ {
+  "id": 749511,
+  "title": "Has anyone tried the PersonalLLM dataset for this competition? (namkoong-lab/PersonalLLM)\uff1f",
+  "authorName": "",
+  "commentCount": 0,
+  "votes": 6,
+  "postDate": "2026-10-15T07:08:53.343000"
+ },
+ {
+  "id": 749545,
+  "title": "Training Data Generation Paid",
+  "authorName": "",
+  "commentCount": 1,
+  "votes": 1,
+  "postDate": "2026-10-15T10:43:18.033000"
+ },
+ {
+  "id": 749552,
+  "title": "This competition reminds me of Jigsaw-Agile Community Classification",
+  "authorName": "",
+  "commentCount": 0,
+  "votes": -4,
+  "postDate": "2026-10-15T11:10:23.187000"
+ },
+ {
+  "id": 749593,
+  "title": "Random-split CV underestimates you here: 0.22 vs 0.37 \u2013 split by prompt_id",
+  "authorName": "",
+  "commentCount": 0,
+  "votes": 1,
+  "postDate": "2026-10-15T14:44:35.230000"
+ },
+ {
+  "id": 749613,
+  "title": "Clarification on self-generated data from model APIs",
+  "authorName": "",
+  "commentCount": 0,
+  "votes": 1,
+  "postDate": "2026-10-15T15:39:55.205000"
+ },
+ {
+  "id": 749629,
+  "title": "18-model wide response additional corpus",
+  "authorName": "",
+  "commentCount": 2,
+  "votes": 7,
+  "postDate": "2026-10-15T16:27:34.561000"
+ },
+ {
+  "id": 749664,
+  "title": " A few rules questions; external data licenses, Benchmarks credits, test setup",
+  "authorName": "",
+  "commentCount": 0,
+  "votes": 0,
+  "postDate": "2026-10-15T18:03:13.941000"
+ },
+ {
+  "id": 749832,
+  "title": "Use of system 1 models",
+  "authorName": "",
+  "commentCount": 1,
+  "votes": 0,
+  "postDate": "2026-10-16T04:58:36.786000"
+ }
+]
