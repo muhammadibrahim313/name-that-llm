@@ -1,8 +1,8 @@
 # %% [markdown]
-# # Name That LLM v5 (version 4): LoRA Qwen3-8B (2 seeds) + four frozen backbones, small-group centring
+# # Name That LLM v5 (version 5): LoRA Gemma-4-12B + Qwen3-8B, four frozen backbones, small-group centring
 #
 # Version 1 (public LB 0.475): calibrated SVM + Qwen3-8B-Base plain and chunk-centred heads.
-# Versions 2-4 add:
+# Versions 2-5 add:
 # * **Position-0-free pooling.** The first token is an attention sink with huge activations; mean pooling
 #   now skips it (and skips BOS where the tokenizer adds one).
 # * **More backbones**: Qwen3.5-9B, Gemma-4-12B and Qwen3-14B-Base next to Qwen3-8B-Base, each with
@@ -13,6 +13,8 @@
 # * **A LoRA fine-tune of Qwen3-8B-Base**, trained inside this notebook (first 24 layers, LoRA r=16 on every
 #   linear layer, multi-layer pooled head). The strongest single branch: 0.485 / 0.463 on a held-out prompt fold
 #   for seeds 42 / 7, 0.489 averaged. Version 4 trains the two seeds in parallel, one per T4.
+# * **A LoRA fine-tune of Gemma-4-12B** (same recipe, input embedding trimmed to the tokens that occur so it
+#   fits a T4): 0.472 alone, but it agrees with the Qwen LoRAs on only ~63% of passages; with both Qwen seeds 0.498.
 #
 # Validation: prompt-grouped 5-fold CV, with the hidden test simulated as 2-3 passages per unseen prompt
 # (the structure that matched every leaderboard result so far). Blend weights come from that simulation.
@@ -24,6 +26,9 @@
 # | Version 2: frozen backbones + text, tuned weights | 0.528 | 0.542 |
 # | Version 3 (fold 0, 20 random pools): + LoRA seed 42, weight 2-3 vs without | 0.542 vs 0.514 | 0.528 vs 0.528 |
 # | Version 4 (same pools): + LoRA seeds 42 and 7 averaged (seed 7 alone: 0.526 / 0.526) | 0.537 | 0.529 |
+# | Version 5 (same pools): + LoRA Gemma-4-12B (half the LoRA branch), LoRA weight 3 | 0.556 | 0.531 |
+#
+# Public LB: version 1 0.475, version 2 0.494, version 3 0.519.
 #
 # Single backbones, four best layers, plain heads with test standardisation (full 5-fold OOF):
 # Qwen3.5-9B 0.468, Gemma-4-12B 0.465, Qwen3-8B 0.464, Qwen3-14B 0.461. Text: SVM 0.372, 4-view TF-IDF 0.385.
@@ -84,7 +89,7 @@ WEIGHTS = {'svm': 0.5, 'tfidf4': 1.0,
            'qwen3-8b-base|plain': 0.5, 'qwen3-8b-base|centred': 0.25,
            'gemma4-12b|plain': 1.0, 'gemma4-12b|centred': 1.0,
            'qwen3-14b-base|plain': 1.5, 'qwen3-14b-base|centred': 1.0,
-           'lora': 2.5}
+           'lora': 3.0}
 OUT = Path('/kaggle/working') if Path('/kaggle/working').exists() else Path('outputs')
 OUT.mkdir(parents=True, exist_ok=True)
 LABELS = np.array(sorted([
@@ -268,20 +273,25 @@ if USE_GPU:
             log(f'!! {name} failed, skipped\n{traceback.format_exc()}')
 
 # %% [markdown]
-# ## LoRA fine-tuned Qwen3-8B-Base
-# Trained here on all training passages, one seed per T4 in parallel (about 45 minutes): LoRA r=16, alpha 32 on every linear
-# layer of the first 24 blocks of a frozen fp16 base, and a LayerNorm + linear head over position-0-free
-# mean pools of layers 2-24. 3 epochs, cosine schedule, gradient checkpointing. Alone it reaches 0.485
-# balanced accuracy on a held-out prompt fold. The seeds' log-probabilities are averaged. 5 epochs overfit (0.456).
+# ## LoRA fine-tuned Gemma-4-12B and Qwen3-8B-Base
+# Trained here on all training passages, one run per T4 at a time (about 95 minutes for the three runs): LoRA r=16,
+# alpha 32 on every linear layer of the first 24 blocks of a frozen fp16 base, and a LayerNorm + linear head over
+# position-0-free mean pools of 8 layers. 3 epochs, cosine schedule, gradient checkpointing. Held-out prompt fold:
+# Qwen3-8B 0.485 / 0.463 (seeds 42 / 7), Gemma-4-12B 0.472, Qwen3-14B (16 layers, not used) 0.432. 5 epochs overfit
+# (0.456). The branch is the weighted mean of the runs' log-probabilities: Gemma 1/2, each Qwen seed 1/4.
 
 # %%
-LORA = dict(depth=24, pool_layers=[2, 4, 6, 8, 12, 16, 20, 24], r=16, alpha=32, dropout=0.05,
-            targets=('q_proj', 'k_proj', 'v_proj', 'o_proj', 'gate_proj', 'up_proj', 'down_proj'),
-            lr=1e-4, head_lr=1e-3, wd=0.01, epochs=3, warmup=0.1, batch=8, accum=2, max_len=448, head_dropout=0.1,
-            seeds=(42, 7))
+LORA = dict(r=16, alpha=32, dropout=0.05, lr=1e-4, head_lr=1e-3, wd=0.01, epochs=3, warmup=0.1, batch=8, accum=2,
+            max_len=448, head_dropout=0.1)
+# Layers kept and layers pooled per base; depth is bounded by T4 memory (the input embedding is trimmed to the
+# token ids that occur, which saves 1-2 GB).
+LORA_BACKBONES = {'qwen3-8b-base': dict(depth=24, pool_layers=[2, 4, 6, 8, 12, 16, 20, 24]),
+                  'gemma4-12b': dict(depth=24, pool_layers=[2, 4, 8, 12, 14, 16, 20, 24])}
+# (base, seed, weight) runs, longest first; the LoRA branch is their weighted mean log-probability.
+LORA_RUNS = [('gemma4-12b', 42, 1.0), ('qwen3-8b-base', 42, 0.5), ('qwen3-8b-base', 7, 0.5)]
 
 
-def lora_train_predict(model_dir, texts_fit, y_fit, texts_pred, device, seed, load_lock):
+def lora_train_predict(model_dir, spec, texts_fit, y_fit, texts_pred, device, seed, load_lock):
     import math
 
     import torch
@@ -304,29 +314,52 @@ def lora_train_predict(model_dir, texts_fit, y_fit, texts_pred, device, seed, lo
         def forward(self, x):
             return self.base(x) + F.linear(F.linear(self.drop(x), self.lora_A), self.lora_B) * (LORA['alpha'] / LORA['r'])
 
+    pool_layers = spec['pool_layers']
     with load_lock:  # one load at a time: host RAM, and the CPU generator that seeds the head
         tok = AutoTokenizer.from_pretrained(model_dir)
         pad = tok.pad_token_id if tok.pad_token_id is not None else tok.eos_token_id
+        bos = [tok.bos_token_id] if tok.bos_token_id is not None and tok('a')['input_ids'][:1] == [tok.bos_token_id] else []
 
         def encode(ts):
-            ids = tok(list(ts), add_special_tokens=False, truncation=True, max_length=LORA['max_len'] - 1)['input_ids']
-            return [x + [tok.eos_token_id] for x in ids]
+            ids = tok(list(ts), add_special_tokens=False, truncation=True, max_length=LORA['max_len'] - 1 - len(bos))['input_ids']
+            return [bos + x + [tok.eos_token_id] for x in ids]
 
         ids_fit, ids_pred = encode(texts_fit), encode(texts_pred)
         cfg = AutoConfig.from_pretrained(model_dir)
-        cfg.num_hidden_layers = LORA['depth']
-        backbone = AutoModel.from_pretrained(model_dir, config=cfg, dtype=torch.float16, device_map={'': device})
+        tcfg = cfg.get_text_config() if hasattr(cfg, 'get_text_config') else cfg
+        tcfg.num_hidden_layers = spec['depth']
+        if getattr(tcfg, 'layer_types', None) is not None:
+            tcfg.layer_types = tcfg.layer_types[:spec['depth']]
+        full = AutoModel.from_pretrained(model_dir, config=cfg, dtype=torch.float16, device_map={'': device})
+        backbone = full.language_model if hasattr(full, 'language_model') else full
+        del full
+        gc.collect()
         for p in backbone.parameters():
             p.requires_grad_(False)
-        for layer in backbone.layers:
-            for parent in (layer.self_attn, layer.mlp):
-                for name in LORA['targets']:
-                    if hasattr(parent, name):
-                        setattr(parent, name, LoRALinear(getattr(parent, name)))
+        # keep only the token ids that occur; every vocab-sized embedding is trimmed the same way
+        used = np.unique(np.concatenate([np.concatenate(ids_fit), np.concatenate(ids_pred), [pad]]))
+        vocab = backbone.get_input_embeddings().num_embeddings
+        remap = np.full(max(vocab, used.max() + 1), -1)
+        remap[used] = np.arange(len(used))
+        keep = torch.as_tensor(used, device=device)
+        for m in backbone.modules():
+            if isinstance(m, nn.Embedding) and m.num_embeddings == vocab:
+                m.weight = nn.Parameter(m.weight.data[keep].clone(), requires_grad=False)
+                m.num_embeddings, m.padding_idx = len(used), None
+        ids_fit, ids_pred = [remap[x].tolist() for x in ids_fit], [remap[x].tolist() for x in ids_pred]
+        pad = int(remap[pad])
+        torch.cuda.empty_cache()
+        for layer in backbone.layers:  # LoRA on every linear layer of every kept block
+            for name, mod in list(layer.named_modules()):
+                if isinstance(mod, nn.Linear):
+                    parent = layer.get_submodule(name.rsplit('.', 1)[0]) if '.' in name else layer
+                    setattr(parent, name.rsplit('.', 1)[-1], LoRALinear(mod))
         backbone.gradient_checkpointing_enable(gradient_checkpointing_kwargs={'use_reentrant': False})
         torch.default_generator.manual_seed(seed)
-        norms = nn.ModuleList([nn.LayerNorm(cfg.hidden_size) for _ in LORA['pool_layers']]).to(device)
-        head = nn.Sequential(nn.Dropout(LORA['head_dropout']), nn.Linear(cfg.hidden_size * len(LORA['pool_layers']), K)).to(device)
+        norms = nn.ModuleList([nn.LayerNorm(tcfg.hidden_size) for _ in pool_layers]).to(device)
+        head = nn.Sequential(nn.Dropout(LORA['head_dropout']), nn.Linear(tcfg.hidden_size * len(pool_layers), K)).to(device)
+        log(f'lora {model_dir.rstrip("/").split("/")[-2]} seed {seed} on {device}: vocab {vocab} -> {len(used)}, '
+            f'mem {torch.cuda.memory_allocated(device) / 2**30:.1f} GiB')
     lora_params = [p for n, p in backbone.named_parameters() if 'lora_' in n]
     head_params = list(norms.parameters()) + list(head.parameters())
 
@@ -344,7 +377,7 @@ def lora_train_predict(model_dir, texts_fit, y_fit, texts_pred, device, seed, lo
         mm = m.unsqueeze(-1).float()
         mm[:, 0] = 0  # position 0 is an attention sink
         z = torch.cat([nrm((hs[L].float() * mm).sum(1) / mm.sum(1).clamp(min=1))
-                       for nrm, L in zip(norms, LORA['pool_layers'])], -1)
+                       for nrm, L in zip(norms, pool_layers)], -1)
         return head(z)
 
     opt = torch.optim.AdamW([{'params': lora_params, 'lr': LORA['lr']}, {'params': head_params, 'lr': LORA['head_lr']}],
@@ -379,7 +412,7 @@ def lora_train_predict(model_dir, texts_fit, y_fit, texts_pred, device, seed, lo
                 scaler.update()
                 opt.zero_grad(set_to_none=True)
                 sched.step()
-        log(f'lora seed {seed} epoch {ep}: train loss {run_loss / seen:.4f}')
+        log(f'lora {model_dir.rstrip("/").split("/")[-2]} seed {seed} epoch {ep}: train loss {run_loss / seen:.4f}')
 
     backbone.eval(), norms.eval(), head.eval()
     out = np.zeros((len(ids_pred), K), dtype=np.float32)
@@ -396,27 +429,36 @@ def lora_train_predict(model_dir, texts_fit, y_fit, texts_pred, device, seed, lo
     return out
 
 
-def lora_seed(i, seed, model_dir, n_gpu, load_lock):
+def lora_run(run, devices, load_lock):
+    name, seed, _ = run
+    device = devices.get()  # a free T4; returned when the run ends
     try:
-        lp = lora_train_predict(model_dir, texts, y, test_texts, f'cuda:{i % n_gpu}', seed, load_lock)
-        log(f'lora seed {seed} done')
+        lp = lora_train_predict(find_dir(BACKBONES[name]['match']), LORA_BACKBONES[name], texts, y, test_texts,
+                                device, seed, load_lock)
+        log(f'lora {name} seed {seed} done')
         return lp
     except Exception:
-        log(f'!! LoRA seed {seed} failed, skipped\n{traceback.format_exc()}')
+        log(f'!! LoRA {name} seed {seed} failed, skipped\n{traceback.format_exc()}')
+    finally:
+        devices.put(device)
 
 
 if USE_GPU and WEIGHTS.get('lora', 0) > 0:
+    import queue
     import threading
     from concurrent.futures import ThreadPoolExecutor
 
     import torch
     try:
-        lora_dir, n_gpu, lock = find_dir(BACKBONES['qwen3-8b-base']['match']), torch.cuda.device_count(), threading.Lock()
-        with ThreadPoolExecutor(n_gpu) as ex:  # one seed per T4, in parallel
-            runs = [r for r in ex.map(lambda a: lora_seed(*a, lora_dir, n_gpu, lock), enumerate(LORA['seeds'])) if r is not None]
-        if runs:
-            COMP['lora'] = np.mean(runs, 0)
-        log(f'lora done: {len(runs)} of {len(LORA["seeds"])} seeds')
+        devices, lock = queue.Queue(), threading.Lock()
+        for d in range(torch.cuda.device_count()):
+            devices.put(f'cuda:{d}')
+        with ThreadPoolExecutor(torch.cuda.device_count()) as ex:  # one run per T4 at a time
+            outs = list(ex.map(lambda r: lora_run(r, devices, lock), LORA_RUNS))
+        done = [(lp, w) for lp, (_, _, w) in zip(outs, LORA_RUNS) if lp is not None]
+        if done:
+            COMP['lora'] = sum(w * lp for lp, w in done) / sum(w for _, w in done)
+        log(f'lora done: {len(done)} of {len(LORA_RUNS)} runs')
     except Exception:
         log(f'!! LoRA branch failed, skipped\n{traceback.format_exc()}')
 

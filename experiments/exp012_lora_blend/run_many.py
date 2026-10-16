@@ -58,7 +58,7 @@ def main(path, seeds=20):
                     fits[jobs.index((name, v))][0].transform(center(X0[name, v][keep], g))) for v in views], 0)
                 cen[single] = plain[f'{name}|plain'][idx][single]
                 C = C + w[f'{name}|centred'] * cen
-            for lw in (0, 1, 2, 3):
+            for lw in (0, 1, 2, 3, 4):
                 for variant, S in (('plain', P), ('plain+centred', P + C)):
                     res.setdefault(f'k={kp} {variant} lora={lw}', []).append(
                         balanced_accuracy_score(y[idx], (S + lw * lora[idx]).argmax(1)))
