@@ -109,7 +109,9 @@ Downloaded to `external/public_nb/` with `kaggle kernels pull`. What they add on
 | exp009 | 4-view TF-IDF LR vs V1 SVM | tfidf4 0.385 (C=20) / 0.389 (C=50) vs SVM 0.372; with Qwen: +0.3 only |
 | exp010 | Per-layer scan, ntl-embed2 features (position 0 excluded), plain heads, train scaler / test-std | Best single layers (test-std): Gemma-4-12B L32 0.435, Qwen3-8B L8 0.432, Qwen3-14B L4 0.430, Qwen3.5-9B L18 0.425. Position-0 exclusion ≈ neutral for 8B. Token-std views weak (0.26–0.38) |
 | exp011 | Multi-backbone blend in k-sim (top-4 views per backbone, plain test-std + chunk-centred) | Top-4 plain: Qwen3.5 0.468, Gemma 0.465, 8B 0.464, 14B 0.461. SVM + Qwen3.5 (equal) k=2/3 0.532/0.529 vs V5 0.500/0.510. All 4 backbones + text, tuned: **0.528 / 0.542** (mean 0.535; 2 backbones gave 0.5345) |
-| V5 v2 | Pushed to the public kernel: 4 backbones + SVM + tfidf4, test-std, exp011 weights | pending |
+| exp012 | LoRA Qwen3-8B (ntl-lora: first 24 layers, r=16 all linears, LayerNorm-pooled layers 2-24, 3 epochs, 33 min/fold on one T4) | Fold-0 holdout alone **0.485** (ep 0.315 → 0.424 → 0.485, still rising). In the V5 v2 blend on fold 0: full coverage 0.469 → 0.507 (w=2); k-sim (20 pools) k=2 0.514 → 0.542, k=3 0.528 → 0.527 (w=2-3). The 3-pool version was pure noise |
+| V5 v2 | Public kernel version 2: 4 backbones + SVM + tfidf4, test-std, exp011 weights | k-sim 0.528 / 0.542; Kaggle run 34 min on the 3-row test; LB pending |
+| V5 v3 | Version 2 + LoRA trained in-notebook (weight 2.5) | LB pending |
 
 Extraction cost on T4 ×2 for 2,699 passages: Qwen3.5-9B 7 min, Qwen3-8B 4 min, Gemma-4-12B 6.5 min, Qwen3-14B 6.5 min (transformers 5.16.1, torch 2.11).
 
