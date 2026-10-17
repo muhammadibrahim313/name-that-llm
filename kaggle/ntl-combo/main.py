@@ -774,7 +774,7 @@ print(sub['model'].value_counts().to_string())
 print(f'total {time.time() - T0:.0f}s')
 
 # ------------------------------------------------ ntl-combo: keep the raw blend and the Claude-gate scores
-np.savez('/kaggle/temp/ref_out.npz', ids=test['id'].astype(str).to_numpy(), LOGIT=LOGIT,
+np.savez('/kaggle/temp/ref_out.npz', ids=test['id'].to_numpy(dtype=str), LOGIT=LOGIT,
          DC_TE=DC_TE if DC_TE is not None else np.zeros(0), LC_TE=LC_TE if LC_TE is not None else np.zeros(0))
 print('ntl-combo: saved ref_out.npz', flush=True)
 
@@ -1501,8 +1501,8 @@ ids = test['id'].to_numpy(dtype=str)
 L = np.zeros((len(test), K))
 ref = ours = None
 if Path('/kaggle/temp/ref_out.npz').exists():
-    ref = np.load('/kaggle/temp/ref_out.npz')
-    assert (ref['ids'] == ids).all() and ref['LOGIT'].shape == L.shape
+    ref = np.load('/kaggle/temp/ref_out.npz', allow_pickle=True)
+    assert (ref['ids'].astype(str) == ids).all() and ref['LOGIT'].shape == L.shape
     L += ref['LOGIT']
 if Path('/kaggle/working/test_logp.npz').exists():
     ours = np.load('/kaggle/working/test_logp.npz', allow_pickle=True)
