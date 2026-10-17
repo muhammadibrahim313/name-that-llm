@@ -24,7 +24,12 @@ import torch.nn.functional as F
 
 CFG = dict(backbone='q8', trim=1, r=16, alpha=32, lora_dropout=0.05,
            lr=1e-4, head_lr=1e-3, wd=0.01, epochs=3, warmup=0.1, batch=8, accum=2, max_len=448,
-           head_dropout=0.1, seed=42)
+           head_dropout=0.1, seed=42,
+           # claude_aux=1: a 5-way Claude head on the same pooled features, trained on the original Claude rows plus
+           # api_per_epoch passages sampled each epoch from the public Claude API set (seyitkaangunes/ntl-extra-api-passages,
+           # 1,000 prompts disjoint from train). The 18-way head sees original rows only.
+           claude_aux=0, api_per_epoch=1500, aux_w=1.0)
+CLAUDE = ['claude-fable-5', 'claude-opus-4-6', 'claude-opus-4-8', 'claude-opus-5', 'claude-sonnet-5']
 # depth = layers kept; pool_layers = hidden states mean-pooled into the head. Depth is bounded by T4 memory.
 BACKBONES = {
     'q8': dict(match=dict(model_type='qwen3', hidden_size=4096, num_hidden_layers=36), depth=24,
@@ -73,20 +78,22 @@ class LoRALinear(nn.Module):
 
 
 class Classifier(nn.Module):
-    def __init__(self, backbone, hidden, pool_layers, n_cls, dropout):
+    def __init__(self, backbone, hidden, pool_layers, n_cls, dropout, n_aux=0):
         super().__init__()
         self.backbone, self.pool_layers = backbone, pool_layers
         dev = backbone.get_input_embeddings().weight.device
         self.norms = nn.ModuleList([nn.LayerNorm(hidden) for _ in pool_layers]).to(dev)
         self.head = nn.Sequential(nn.Dropout(dropout), nn.Linear(hidden * len(pool_layers), n_cls)).to(dev)
+        self.aux = nn.Sequential(nn.Dropout(dropout), nn.Linear(hidden * len(pool_layers), n_aux)).to(dev) if n_aux else None
 
     def forward(self, ids, mask):
+        """(18-way logits, aux logits or None)"""
         hs = self.backbone(input_ids=ids, attention_mask=mask, output_hidden_states=True, use_cache=False).hidden_states
         m = mask.unsqueeze(-1).float()
         m[:, 0] = 0  # position 0 is an attention sink
         z = torch.cat([nrm((hs[L].float() * m).sum(1) / m.sum(1).clamp(min=1))
                        for nrm, L in zip(self.norms, self.pool_layers)], -1)
-        return self.head(z)
+        return self.head(z), (self.aux(z) if self.aux is not None else None)
 
 
 def batches(order, lengths, batch, rng):
@@ -139,6 +146,16 @@ def worker(rank, job_spec):
         fit_idx, val_idx = np.arange(len(train)), np.array([], dtype=int)
     else:
         fit_idx, val_idx = folds[int(fold)]
+    n_orig = len(texts)
+    api_rows = np.array([], dtype=int)
+    if CFG['claude_aux']:  # API rows are appended after the original rows; their prompts never occur in train
+        import glob
+        api = pd.read_csv(glob.glob('/kaggle/input/**/ntl_extra_passages_claude.csv', recursive=True)[0], dtype=str)
+        texts = np.concatenate([texts, api.text.to_numpy(dtype=object)])
+        y = np.concatenate([y, api.model.map({l: i for i, l in enumerate(LABELS)}).to_numpy()])
+        api_rows = np.arange(n_orig, len(texts))
+        log(f'claude aux head: {len(api_rows)} API passages, {CFG["api_per_epoch"]} sampled per epoch')
+    y5 = np.array([CLAUDE.index(LABELS[c]) if LABELS[c] in CLAUDE else -1 for c in y])
 
     spec_bb = BACKBONES[CFG['backbone']]
     depth, pool_layers = spec_bb['depth'], spec_bb['pool_layers']
@@ -190,16 +207,19 @@ def worker(rank, job_spec):
     log('layer 0 linears: ' + ', '.join(n for n, m in backbone.layers[0].named_modules() if isinstance(m, LoRALinear)))
     backbone.gradient_checkpointing_enable(gradient_checkpointing_kwargs={'use_reentrant': False})
     backbone.config.use_cache = False
-    model = Classifier(backbone, tcfg.hidden_size, pool_layers, len(LABELS), CFG['head_dropout'])
+    model = Classifier(backbone, tcfg.hidden_size, pool_layers, len(LABELS), CFG['head_dropout'],
+                       n_aux=len(CLAUDE) if CFG['claude_aux'] else 0)
     lora_params = [p for n, p in model.named_parameters() if 'lora_' in n]
-    head_params = list(model.norms.parameters()) + list(model.head.parameters())
+    head_params = list(model.norms.parameters()) + list(model.head.parameters()) + \
+        (list(model.aux.parameters()) if model.aux is not None else [])
     log(f'wrapped {n_wrapped} linears; lora params {sum(p.numel() for p in lora_params) / 1e6:.1f}M; '
         f'fit {len(fit_idx)} val {len(val_idx)}; mem {torch.cuda.memory_allocated(device) / 2**30:.1f} GiB')
 
     opt = torch.optim.AdamW([{'params': lora_params, 'lr': CFG['lr']},
                              {'params': head_params, 'lr': CFG['head_lr']}], weight_decay=CFG['wd'])
     rng = np.random.default_rng(CFG['seed'])
-    steps_per_epoch = math.ceil(len(fit_idx) / CFG['batch'] / CFG['accum'])
+    n_api = min(CFG['api_per_epoch'], len(api_rows))
+    steps_per_epoch = math.ceil(math.ceil((len(fit_idx) + n_api) / CFG['batch']) / CFG['accum'])
     total = steps_per_epoch * CFG['epochs']
     warm = int(total * CFG['warmup'])
     sched = torch.optim.lr_scheduler.LambdaLR(
@@ -208,13 +228,22 @@ def worker(rank, job_spec):
     step = 0
     for ep in range(CFG['epochs']):
         model.train()
-        bl = batches(fit_idx, lengths, CFG['batch'], rng)
+        epoch_rows = np.concatenate([fit_idx, rng.choice(api_rows, n_api, replace=False)]) if n_api else fit_idx
+        bl = batches(epoch_rows, lengths, CFG['batch'], rng)
         run_loss, n_seen = 0.0, 0
         for bi, rows in enumerate(bl):
             x, m = collate(ids, rows, pad, device)
             with torch.autocast('cuda', dtype=torch.float16):
-                logits = model(x, m)
-            loss = F.cross_entropy(logits.float(), torch.tensor(y[rows], device=device)) / CFG['accum']
+                logits, aux = model(x, m)
+            rows_a = np.asarray(rows)
+            orig = torch.as_tensor(rows_a < n_orig, device=device)
+            yt = torch.as_tensor(y[rows_a], device=device)
+            loss = (F.cross_entropy(logits.float(), yt, reduction='none') * orig).sum()  # 18-way: original rows only
+            if aux is not None:
+                cm = torch.as_tensor(y5[rows_a] >= 0, device=device)
+                y5t = torch.as_tensor(np.maximum(y5[rows_a], 0), device=device)
+                loss = loss + CFG['aux_w'] * (F.cross_entropy(aux.float(), y5t, reduction='none') * cm).sum()
+            loss = loss / len(rows) / CFG['accum']
             scaler.scale(loss).backward()
             run_loss += loss.item() * CFG['accum'] * len(rows)
             n_seen += len(rows)
@@ -231,16 +260,27 @@ def worker(rank, job_spec):
                         f'peak mem {torch.cuda.max_memory_allocated(device) / 2**30:.1f} GiB')
         log(f'epoch {ep} done, train loss {run_loss / n_seen:.4f}')
         if len(val_idx):
-            lp = predict(model, ids, val_idx, pad, device)
+            lp, lp5 = predict(model, ids, val_idx, pad, device)
             from sklearn.metrics import balanced_accuracy_score
-            log(f'epoch {ep} holdout bacc {balanced_accuracy_score(y[val_idx], lp.argmax(1)):.4f} '
-                f'nll {-lp[np.arange(len(val_idx)), y[val_idx]].mean():.4f}')
+            msg = (f'epoch {ep} holdout bacc {balanced_accuracy_score(y[val_idx], lp.argmax(1)):.4f} '
+                   f'nll {-lp[np.arange(len(val_idx)), y[val_idx]].mean():.4f}')
+            extra = {}
+            if lp5 is not None:  # Claude gate: when the 18-way head says Claude, pick which one with both heads
+                cidx = np.array([LABELS.index(c) for c in CLAUDE])
+                pred = lp.argmax(1)
+                isc = np.isin(pred, cidx)
+                pred[isc] = cidx[(lp[:, cidx] + lp5).argmax(1)][isc]
+                msg += f' | gated bacc {balanced_accuracy_score(y[val_idx], pred):.4f}'
+                extra['logp_claude'] = lp5
+            log(msg)
             np.savez_compressed(OUT / f'holdout_{job}_ep{ep}.npz', idx=val_idx, ids=train.id.to_numpy(dtype=str)[val_idx],
-                                logp=lp, y=y[val_idx])
+                                logp=lp, y=y[val_idx], **extra)
 
     state = {n: p.detach().half().cpu() for n, p in model.named_parameters() if 'lora_' in n}
     state.update({f'norms.{n}': p.detach().float().cpu() for n, p in model.norms.named_parameters()})
     state.update({f'head.{n}': p.detach().float().cpu() for n, p in model.head.named_parameters()})
+    if model.aux is not None:
+        state.update({f'aux.{n}': p.detach().float().cpu() for n, p in model.aux.named_parameters()})
     torch.save(state, OUT / f'lora_{job}.pt')
     (OUT / f'lora_{job}.json').write_text(json.dumps({**CFG, 'job': job, 'labels': LABELS, 'depth': depth,
                                                       'pool_layers': pool_layers}))
@@ -249,17 +289,20 @@ def worker(rank, job_spec):
 
 @torch.inference_mode()
 def predict(model, ids, rows_all, pad, device, batch=16):
+    """(18-way log-probs, Claude 5-way log-probs or None) for rows_all, in that order."""
     model.eval()
     order = sorted(rows_all, key=lambda i: -len(ids[i]))
-    out = {}
+    out, out5 = {}, {}
     for b in range(0, len(order), batch):
         rows = order[b:b + batch]
         x, m = collate(ids, rows, pad, device)
         with torch.autocast('cuda', dtype=torch.float16):
-            lp = torch.log_softmax(model(x, m).float(), -1).cpu().numpy()
-        out.update(zip(rows, lp))
+            logits, aux = model(x, m)
+        out.update(zip(rows, torch.log_softmax(logits.float(), -1).cpu().numpy()))
+        if aux is not None:
+            out5.update(zip(rows, torch.log_softmax(aux.float(), -1).cpu().numpy()))
     model.train()
-    return np.stack([out[i] for i in rows_all])
+    return np.stack([out[i] for i in rows_all]), (np.stack([out5[i] for i in rows_all]) if out5 else None)
 
 
 def run_queue(rank, queue):
@@ -273,8 +316,8 @@ def run_queue(rank, queue):
 
 if __name__ == '__main__':
     import threading
-    # LoRA holdouts for folds 1-4 (fold 0 exists from earlier runs), so the blend can be checked on all 150 prompts
-    queues = os.environ.get('NTL_JOBS', '1;2;3;4,1|backbone=gemma;2|backbone=gemma;3|backbone=gemma;4|backbone=gemma').split(',')
+    # Fold 0 with the Claude aux head (+ API passages), against the plain fold-0 runs (q8 0.485, Gemma 0.472)
+    queues = os.environ.get('NTL_JOBS', '0|claude_aux=1,0|backbone=gemma|claude_aux=1').split(',')
     assert torch.cuda.device_count() >= len(queues), 'one GPU per queue'
     threads = [threading.Thread(target=run_queue, args=(r, q)) for r, q in enumerate(queues)]
     for t in threads:
