@@ -1,8 +1,9 @@
 """NTL LoRA: fine-tune the first layers of a frozen base (Qwen3-8B, Qwen3-14B or Gemma-4-12B) with LoRA on
 every linear layer and a multi-layer pooled linear head.
 
-One process per T4. Each job trains on a set of training rows and, when it has a holdout, saves the
-holdout log-probabilities. Jobs come from NTL_JOBS (default: "0,full" = fold 0 and all data); a job may carry
+One queue per T4. Each job trains on a set of training rows and, when it has a holdout, saves the
+holdout log-probabilities. Jobs come from NTL_JOBS: queues separated by "," (one per GPU), jobs within a queue
+by ";" and run one after another, each in a fresh process. A job is a fold ("0".."4" or "full") and may carry
 CFG overrides after "|", e.g. "0|epochs=5" or "0|seed=7|lr=2e-4".
 Folds are GroupKFold(5) over prompt_id in train.csv order, the same as every other notebook here.
 The fine-tuned model is saved as LoRA A/B tensors plus head weights, to be merged at inference.
@@ -109,10 +110,10 @@ def collate(ids_list, rows, pad, device):
     return x.to(device), m.to(device)
 
 
-def worker(rank, jobs):
+def worker(rank, job_spec):
     from sklearn.model_selection import GroupKFold
     from transformers import AutoConfig, AutoModel, AutoTokenizer
-    spec = jobs[rank].split('|')
+    spec = job_spec.split('|')
     for kv in spec[1:]:
         k, v = kv.split('=')
         CFG[k] = type(CFG[k])(float(v) if isinstance(CFG[k], float) else v)
@@ -261,8 +262,23 @@ def predict(model, ids, rows_all, pad, device, batch=16):
     return np.stack([out[i] for i in rows_all])
 
 
+def run_queue(rank, queue):
+    ctx = mp.get_context('spawn')
+    for job_spec in queue.split(';'):
+        p = ctx.Process(target=worker, args=(rank, job_spec))
+        p.start()
+        p.join()
+        print(f'gpu {rank}: job {job_spec} exit code {p.exitcode}', flush=True)
+
+
 if __name__ == '__main__':
-    jobs = os.environ.get('NTL_JOBS', '0|backbone=gemma,0|backbone=q14').split(',')
-    assert torch.cuda.device_count() >= len(jobs), 'one GPU per job'
-    mp.spawn(worker, args=(jobs,), nprocs=len(jobs), join=True)
+    import threading
+    # LoRA holdouts for folds 1-4 (fold 0 exists from earlier runs), so the blend can be checked on all 150 prompts
+    queues = os.environ.get('NTL_JOBS', '1;2;3;4,1|backbone=gemma;2|backbone=gemma;3|backbone=gemma;4|backbone=gemma').split(',')
+    assert torch.cuda.device_count() >= len(queues), 'one GPU per queue'
+    threads = [threading.Thread(target=run_queue, args=(r, q)) for r, q in enumerate(queues)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
     print('all jobs done', flush=True)
