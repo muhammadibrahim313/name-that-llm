@@ -15,7 +15,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 from joblib import Parallel, delayed
-from sklearn.metrics import balanced_accuracy_score
+from sklearn.metrics import adjusted_rand_score, balanced_accuracy_score
 
 ROOT = Path(__file__).resolve().parents[2]
 RUNS = ROOT / 'external' / 'runs'
@@ -79,54 +79,73 @@ def build(seeds=10):
         order = np.array([{i: n for n, i in enumerate(e['ids'])}[i] for i in ids])
         X.update({(key, v): e[v][order].astype(np.float32) for v in views})
     branches = {**V2['chosen'], **ENC}
-    jobs = [(nv, f) for nv in X for f in lora_folds]
+    jobs = [(nv, f) for nv in X for f in range(5)]
     fits = Parallel(n_jobs=8, verbose=5)(delayed(fit_centred)(X[nv], y, prompts, folds, f, ENC_C if nv[0] in ENC else HEAD_C)
                                          for nv, f in jobs)
     fit = dict(zip(jobs, fits))
 
+    def make_pool(scope, kp, idx):
+        """Every row's centred head is the one fitted without its fold; clusters are formed over the whole pool."""
+        g = topic_clusters(texts[idx], 0.9)
+        single = np.bincount(g)[g] < 2
+        comps = {k: v[idx].astype(np.float32) for k, v in full.items()}
+        for name, views in branches.items():
+            cen = np.zeros((len(idx), 18))
+            for f in np.unique(folds[idx]):
+                m = folds[idx] == f
+                cen[m] = np.mean([fit[(name, v), f][1].predict_log_proba(
+                    fit[(name, v), f][0].transform(center(X[name, v][idx], g)[m])) for v in views], 0)
+            cen[single] = comps[f'{name}|plain'][single]
+            comps[f'{name}|centred'] = cen.astype(np.float32)
+        ari = adjusted_rand_score(prompts[idx], g)
+        return dict(scope=scope, k=kp, idx=idx, g=g, comps=comps, ari=ari)
+
     pools = []
-    for f in lora_folds:
-        fold_prompts = np.unique(prompts[folds == f])
+    # scope = fold f: 30 prompts per pool, as the earlier fold-0 sims; scope 'all': all 150 prompts in one pool,
+    # closer to the hidden test's ~1,500 prompts, where topic clusters mix more often
+    for scope in [*range(5), 'all']:
+        rows_s = np.arange(len(y)) if scope == 'all' else np.flatnonzero(folds == scope)
         for kp in (1, 2, 3, 4):
             for seed in range(seeds):
-                r = np.random.default_rng(1000 + 100 * f + seed)
-                idx = np.concatenate([r.choice(np.flatnonzero((folds == f) & (prompts == p)), size=kp, replace=False)
-                                      for p in fold_prompts])
-                g = topic_clusters(texts[idx], 0.9)
-                single = np.bincount(g)[g] < 2
-                comps = {k: v[idx].astype(np.float32) for k, v in full.items()}
-                for name, views in branches.items():
-                    cen = np.mean([fit[(name, v), f][1].predict_log_proba(fit[(name, v), f][0].transform(center(X[name, v][idx], g)))
-                                   for v in views], 0)
-                    cen[single] = comps[f'{name}|plain'][single]
-                    comps[f'{name}|centred'] = cen.astype(np.float32)
-                pools.append(dict(fold=f, k=kp, idx=idx, g=g, comps=comps))
-        print('pools done for fold', f, flush=True)
+                r = np.random.default_rng(1000 + 100 * (5 if scope == 'all' else scope) + seed)
+                idx = np.concatenate([r.choice(rows_s[prompts[rows_s] == p], size=kp, replace=False)
+                                      for p in np.unique(prompts[rows_s])])
+                pools.append(make_pool(scope, kp, idx))
+        print('pools done for', scope, 'cluster ARI by k',
+              {kp: round(float(np.mean([p['ari'] for p in pools if p['scope'] == scope and p['k'] == kp])), 3)
+               for kp in (1, 2, 3, 4)}, flush=True)
     with open(HERE / 'pools.pkl', 'wb') as fh:
-        pickle.dump(dict(y=y, folds=folds, full=full, pools=pools), fh)
+        pickle.dump(dict(y=y, folds=folds, full=full, pools=pools, lora_folds=lora_folds), fh)
 
 
 def score_pool(p, y, w):
     import warnings
     warnings.filterwarnings('ignore', 'y_pred contains classes')
     S = sum(wt * p['comps'][k] for k, wt in w.items() if k != 'T' and wt)
+    if np.isnan(S).any():  # a LoRA holdout is missing for some row of this pool
+        return None
     P = exp016.decode(S, p['g'], w.get('T', 0.25)) if w.get('T', 0.25) > 0 else S
-    return p['k'], p['fold'], balanced_accuracy_score(y[p['idx']], P.argmax(1))
+    return p['scope'] == 'all', p['k'], balanced_accuracy_score(y[p['idx']], P.argmax(1))
 
 
 def score(blends):
+    """Per blend: mean balanced accuracy by k for 30-prompt pools (every fold with the components) and for
+    150-prompt pools; 'k23' is the mean of k = 2 and 3."""
     with open(HERE / 'pools.pkl', 'rb') as fh:
         D = pickle.load(fh)
     out = {}
     for name, w in blends.items():
         w = {**V6, **w} if w.pop('_from_v6', True) else w
-        res = Parallel(n_jobs=8)(delayed(score_pool)(p, D['y'], w) for p in D['pools'])
-        per_k = {k: round(float(np.mean([s for kk, _, s in res if kk == k])), 4) for k in (1, 2, 3, 4)}
-        per_fold = {f: round(float(np.mean([s for kk, ff, s in res if ff == f and kk in (2, 3)])), 4)
-                    for f in sorted({ff for _, ff, _ in res})}
-        out[name] = dict(per_k=per_k, mean=round(float(np.mean(list(per_k.values()))), 4),
-                         k23=round((per_k[2] + per_k[3]) / 2, 4), per_fold_k23=per_fold)
-        print(f'{name:40s} k23 {out[name]["k23"]:.4f} mean {out[name]["mean"]:.4f} {per_k} folds {per_fold}', flush=True)
+        res = [r for r in Parallel(n_jobs=8)(delayed(score_pool)(p, D['y'], w) for p in D['pools']) if r is not None]
+        out[name] = {}
+        for big, label in ((False, 'p30'), (True, 'p150')):
+            per_k = {k: round(float(np.mean([s for b, kk, s in res if b == big and kk == k])), 4)
+                     for k in (1, 2, 3, 4) if any(b == big and kk == k for b, kk, _ in res)}
+            if per_k:
+                n = sum(b == big for b, _, _ in res)
+                out[name][label] = dict(per_k=per_k, k23=round((per_k[2] + per_k[3]) / 2, 4), pools=n)
+        print(f'{name:36s} ' + ' | '.join(f'{lab} k23 {v["k23"]:.4f} {v["per_k"]} ({v["pools"]} pools)'
+                                          for lab, v in out[name].items()), flush=True)
     return out
 
 
