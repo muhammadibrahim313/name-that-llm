@@ -154,6 +154,21 @@ Full text: `about competition/discussions_2026-10-16/all_threads.md` (raw JSON n
 - **Extra API data exists publicly**: `seyitkaangunes/ntl-extra-api-passages` (CC BY 4.0): 4,998 passages from the official Claude API, 1,000 new prompts × the 5 Claude labels, lengths drawn from the train distribution, filtered against train topics. Style SVC 0.372 → 0.388 (Fable recall 0.10 → 0.20). Other providers "planned". zbigniewkirchner's LoRA with an auxiliary Claude head on it: 0.456 → 0.484 (0.493 gated) on the public LoRA's validation rows.
 - **ntl-combo** (private kernel, v1 pushed 2026-10-17): the 0.552 notebook unchanged (saves its raw `LOGIT` and Claude-gate scores) + our V5 v6 pipeline, run back to back as scripts; final = their LOGIT + 0.5 × log_softmax(0.25 × our blend) + punctuation rules, then their Sinkhorn and Claude gate. Builder: `scripts/build_combo.py`.
 
+### Public state, 2026-10-24 (LB top 0.703, 0.688, 0.674; a dozen teams ≥ 0.664)
+
+- New lineage on top: Nishant Dahal's *Two-stage LoRA, part two* (0.620: n-gram SVC on a 76k public passage pool, Qwen3-14B and Qwen2.5-14B LoRAs, DeBERTa-v3-large) → fleongg *Part Two Complement* (0.636: + 15% of the old 0.55x stack as a "comp stack" + 10% ATLAS source-likelihood on uncertain rows) → kirilltym 0.639 (+ 10% "Night24" spectral readouts trained with 4,404 synthetic passages) → top public: maverickss26 v2 (0.639 stack with comp 0.25, ATLAS margin 0.40, Claude gate), romantamrazov *Who am I?* (0.639 + 5-fold UltraBERT consensus re-rank of uncertain rows), mtoshidesu (speed/OOM changes). lightningv08 0.637 adds an independently trained full-text Qwen3.8-27B classifier at 5%. Code in `external/public_nb/2026-10-24/`.
+- All of them write a placeholder on the 3-row public test (`PUBLIC_PREVIEW`), so commit runs take minutes and the full pipeline only runs at scoring time (lightningv08's does not: full commit run).
+- Kaggle allows only 2 concurrent batch GPU sessions per account.
+
+| Submitted 2026-10-24 | Kernel | LB |
+|---|---|---|
+| maverickss26 v2 fork | `qasminumber/ntl-pub-maverick-v2` v1 | pending |
+| romantamrazov *Who am I?* fork | `qasminumber/ntl-pub-whoami` v1 | pending |
+| mtoshidesu fork | `qasminumber/ntl-pub-toshi` v1 | pending |
+| Blend: whoami code + maverick v2 fusion (comp 0.25, ATLAS margin 0.40, Claude gate); the Claude-gated predictions are written back into the saved probabilities (swap old/new class) so whoami's re-rank does not fall back | `qasminumber/ntl-blend-whoami-mav` v1 | pending |
+| Same with comp 0.35 / main 0.65 | `qasminumber/ntl-blend-whoami-mav35` v1 | pending |
+| Next: lightningv08 Qwen3.8-27B fork (full commit run started 21:08 UTC) | `qasminumber/ntl-pub-lightning-q27b` | - |
+
 Extraction cost on T4 ×2 for 2,699 passages: Qwen3.5-9B 7 min, Qwen3-8B 4 min, Gemma-4-12B 6.5 min, Qwen3-14B 6.5 min (transformers 5.16.1, torch 2.11).
 
 ### LB lessons (2026-10-15)
