@@ -167,7 +167,7 @@ Full text: `about competition/discussions_2026-10-16/all_threads.md` (raw JSON n
 | mtoshidesu fork | `qasminumber/ntl-pub-toshi` v1 | pending |
 | Blend: whoami code + maverick v2 fusion (comp 0.25, ATLAS margin 0.40, Claude gate); the Claude-gated predictions are written back into the saved probabilities (swap old/new class) so whoami's re-rank does not fall back | `qasminumber/ntl-blend-whoami-mav` v1 | pending |
 | Same with comp 0.35 / main 0.65 | `qasminumber/ntl-blend-whoami-mav35` v1 | pending |
-| Next: lightningv08 Qwen3.8-27B fork (full commit run started 21:08 UTC) | `qasminumber/ntl-pub-lightning-q27b` | - |
+| Next: lightningv08 Qwen3.8-27B fork. v1 failed: the notebook hardcodes its own asset dataset (and nlm-l24-adapters) at the old `/kaggle/input/<slug>` mount; v2 rewrites 147 references to `/kaggle/input/datasets/<owner>/<slug>` (all 103 referenced files checked in the dataset listing); preview commit clean | `qasminumber/ntl-pub-lightning-q27b` v2 | to submit 2026-10-25 |
 
 Extraction cost on T4 ×2 for 2,699 passages: Qwen3.5-9B 7 min, Qwen3-8B 4 min, Gemma-4-12B 6.5 min, Qwen3-14B 6.5 min (transformers 5.16.1, torch 2.11).
 
