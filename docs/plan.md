@@ -162,12 +162,17 @@ Full text: `about competition/discussions_2026-10-16/all_threads.md` (raw JSON n
 
 | Submitted 2026-10-24 | Kernel | LB |
 |---|---|---|
-| maverickss26 v2 fork | `qasminumber/ntl-pub-maverick-v2` v1 | pending |
-| romantamrazov *Who am I?* fork | `qasminumber/ntl-pub-whoami` v1 | pending |
-| mtoshidesu fork | `qasminumber/ntl-pub-toshi` v1 | pending |
-| Blend: whoami code + maverick v2 fusion (comp 0.25, ATLAS margin 0.40, Claude gate); the Claude-gated predictions are written back into the saved probabilities (swap old/new class) so whoami's re-rank does not fall back | `qasminumber/ntl-blend-whoami-mav` v1 | pending |
-| Same with comp 0.35 / main 0.65 | `qasminumber/ntl-blend-whoami-mav35` v1 | pending |
+| maverickss26 v2 fork | `qasminumber/ntl-pub-maverick-v2` v1 | 0.620 |
+| romantamrazov *Who am I?* fork | `qasminumber/ntl-pub-whoami` v1 | **0.639** |
+| mtoshidesu fork | `qasminumber/ntl-pub-toshi` v1 | **0.639** |
+| Blend: whoami code + maverick v2 fusion (comp 0.25, ATLAS margin 0.40, Claude gate); the Claude-gated predictions are written back into the saved probabilities (swap old/new class) so whoami's re-rank does not fall back | `qasminumber/ntl-blend-whoami-mav` v1 | 0.620 |
+| Same with comp 0.35 / main 0.65 | `qasminumber/ntl-blend-whoami-mav35` v1 | 0.620 |
 | Next: lightningv08 Qwen3.8-27B fork. v1 failed: the notebook hardcodes its own asset dataset (and nlm-l24-adapters) at the old `/kaggle/input/<slug>` mount; v2 rewrites 147 references to `/kaggle/input/datasets/<owner>/<slug>` (all 103 referenced files checked in the dataset listing); preview commit clean | `qasminumber/ntl-pub-lightning-q27b` v2 | to submit 2026-10-25 |
+
+- The default fusion (main 0.85 / comp 0.15, ATLAS margin 0.30, no Claude gate) gives 0.639. Whoami's UltraBERT re-rank adds nothing on the public LB (= toshi).
+- Every run with the maverick v2 settings (comp ≥ 0.25, margin 0.40, Claude gate) scored **exactly 0.620**, which is the part-two anchor's score. Most likely the fusion cell raised and the `STRICT = False` fallback kept the anchor submission. The Claude gate is the setting common to all three. The hidden-run logs are not visible, so this is not confirmed.
+- On 2026-10-25 maverickss26 reverted their notebook to 0.85/0.15 and margin 0.30 but kept `CLAUDE_GATE = True`. If that version scores 0.639+, the gate is not the culprit.
+- Public notebooks top out at 0.639 (checked 2026-10-25 02:00 UTC). Nothing newer scores higher. prvsiyan's *The Prompt Is Not the Author* reports 0.604.
 
 Extraction cost on T4 ×2 for 2,699 passages: Qwen3.5-9B 7 min, Qwen3-8B 4 min, Gemma-4-12B 6.5 min, Qwen3-14B 6.5 min (transformers 5.16.1, torch 2.11).
 
