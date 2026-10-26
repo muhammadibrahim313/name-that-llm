@@ -7,7 +7,12 @@ notebook restructured with a fusion config cell. This builder
   * makes the optional Claude gate fail-safe (a gate error keeps the fused predictions instead of the 0.620 anchor),
   * writes gate-consistent probabilities, so the UltraBERT re-rank starts from the gated predictions.
 
+With --base lightning (from version 11) the base is instead our path-fixed fork of lightningv08's notebook
+(kaggle/ntl-pub-lightning-q27b, LB 0.641: the 0.639 recipe + a full-text Qwen3.8-27B classifier at 5% on every row);
+the builder prepends the credited intro and sets the Qwen share (--qwen-share).
+
 Usage: python scripts/build_v5_public.py --version 7 --claude-gate --note "Claude gate on"
+       python scripts/build_v5_public.py --version 11 --base lightning --qwen-share 0.10 --note "Qwen3.8-27B share 0.10"
 """
 import argparse
 import copy
@@ -64,6 +69,109 @@ LOG = [
     ('Defaults: main 0.85 / comp 0.15, ATLAS 0.10 at margin 0.30, readouts 0.10, no Claude gate', '0.639'),
     ('comp 0.25 or 0.35, ATLAS margin 0.40, Claude gate (three runs, other notebooks)', '0.620'),
 ]
+
+LIGHTNING = ROOT / 'kaggle/ntl-pub-lightning-q27b'
+
+INTRO_LIGHTNING = """# Name That LLM v5 (version {version}): the 0.641 recipe, tuning the full-text Qwen3.8-27B share
+
+Versions 1-6 of this notebook were our own pipeline (frozen LLM heads, LoRA fine-tunes, distinct-author decoding;
+public LB 0.475 -> 0.519). Versions 7-10 ran the 0.639 public stack with one fusion change each (log below).
+From version 11 the notebook is [Vladislav Lavrentev's (lightningv08) notebook](https://www.kaggle.com/code/lightningv08/0-637-lora-llama-qwen3-8-27b),
+which adds an independently trained full-text Qwen3.8-27B classifier (NF4, LoRA on the last eight layers) on every
+test row to the 0.639 recipe. In our private fork it scored **0.641**. Changes here: the input paths (this older
+notebook gets Kaggle's `/kaggle/input/<slug>` mount layout), a check that every input is present, and the Qwen share.
+
+**This version:** {note}
+
+### Credits (please upvote the originals)
+* [lightningv08, *LoRA + Llama + Qwen3.8-27B*](https://www.kaggle.com/code/lightningv08/0-637-lora-llama-qwen3-8-27b): this notebook,
+  the full-text Qwen3.8-27B classifier and its inference assets.
+* [Nishant Dahal, *Two-stage LoRA, part two*](https://www.kaggle.com/code/nishantdahal/two-stage-lora-part-two) (0.620) and
+  [fleongg, *NTL Part Two Complement*](https://www.kaggle.com/code/fleongg/ntl-part-two-complement) (0.636): the reference ensemble.
+* [Joseph Adamski, *Teach the Model + 10% ATLAS*](https://www.kaggle.com/code/josephadamski91/teach-the-model-10-atlas): ATLAS.
+* [Kirill Tymchishin, *0.639 Teach More, Keep the Signature*](https://www.kaggle.com/code/kirilltym/0-639-teach-more-keep-the-signature):
+  the synthetic4404 spectral readout heads.
+* The model, adapter and passage datasets attached as inputs, by their authors.
+
+### Fusion
+```
+P = 0.85 * part-two main + 0.15 * complementary stack
+P = 0.90 * P + 0.10 * ATLAS                    on rows whose top-2 margin < 0.30
+P = 0.90 * P + 0.10 * spectral readouts
+P = (1 - QWEN_SHARE) * P + QWEN_SHARE * full-text Qwen3.8-27B      on every row
+P = Sinkhorn(P)  ->  argmax
+```
+
+### Leaderboard log
+| Setting | Public LB |
+|---|---|
+{log}
+
+---
+"""
+
+LOG_LIGHTNING = LOG + [
+    ('v7: 0.639 stack + Claude gate alone', '0.628'),
+    ('v8: 0.639 stack, comp 0.20', '0.634'),
+    ('v9: 0.639 stack, ATLAS margin 0.40', '0.639'),
+    ('v10: 0.639 stack, ATLAS weight 0.15', '0.637'),
+    ('lightningv08 recipe, Qwen3.8-27B share 0.05 (private fork)', '**0.641**'),
+]
+
+INPUT_CHECK = """# v5: every fixed input must exist (with its recorded size) in this kernel's mount layout. Runs in the 3-row
+# preview too, so a path problem fails the commit instead of the hidden scoring run.
+_paths = [(c['path'], c.get('expected_bytes')) for c in REQUIRED_INPUT_CHECKS]
+_paths += [(p, None) for v in PATHS.values() for p in (v if isinstance(v, list) else [v]) if p.startswith('/kaggle/input/')]
+_missing = [p for p, size in _paths if not Path(p).exists() or (size is not None and Path(p).stat().st_size != size)]
+print(f'{len(_paths) - len(_missing)} of {len(_paths)} fixed inputs present', flush=True)
+assert not _missing, 'missing or resized inputs:\\n' + '\\n'.join(_missing)
+"""
+
+SHARE_CHECK ="if share != .05 or fraction != 1.0 or recipe.get('helper_probability_share') != .10:raise ValueError('Expected all-row Qwen5% and Kirill helper10%')"
+
+
+def build_lightning(a):
+    nb = json.load(open(LIGHTNING / 'ntl-pub-lightning-q27b.ipynb'))
+    cells = nb['cells']
+    src = lambda i: ''.join(cells[i]['source'])
+    put = lambda i, s: cells[i].__setitem__('source', s.splitlines(keepends=True))
+
+    r = src(4)
+    assert r.count("'qwen_probability_share': 0.05,") == 1
+    put(4, r.replace("'qwen_probability_share': 0.05,", f"'qwen_probability_share': {a.qwen_share},"))
+    w = src(65)
+    assert w.count(SHARE_CHECK) == 1
+    put(65, w.replace(SHARE_CHECK, SHARE_CHECK.replace('share != .05', f'share != {a.qwen_share}')))
+
+    # V5 is an older kernel: Kaggle mounts its datasets and notebook outputs at /kaggle/input/<slug>
+    # (seen in the v2-v6 logs), not at /kaggle/input/datasets/<owner>/<slug> like a new kernel
+    n = 0
+    for cell in cells:
+        s, k = re.subn(r'/kaggle/input/(?:datasets|notebooks)/[^/\'"\s]+/', '/kaggle/input/', ''.join(cell['source']))
+        cell['source'] = s.splitlines(keepends=True)
+        n += k
+    assert n > 100, n
+    check = copy.deepcopy(cells[4])
+    check.pop('id', None)
+    check['source'] = INPUT_CHECK.splitlines(keepends=True)
+    cells.insert(5, check)
+
+    log = LOG_LIGHTNING + [tuple(r.split('|')) for r in a.log] + [(f'**This version:** {a.note}', 'pending')]
+    intro = copy.deepcopy(cells[0])
+    intro['source'] = INTRO_LIGHTNING.format(version=a.version, note=a.note, log='\n'.join(f'| {s} | {lb} |' for s, lb in log)).splitlines(keepends=True)
+    intro.pop('id', None)
+    cells.insert(0, intro)
+
+    nb['metadata'].get('kaggle', {})['title'] = 'Name That LLM v5'
+    for cell in cells:
+        if cell['cell_type'] == 'code':
+            cell['outputs'], cell['execution_count'] = [], None
+    json.dump(nb, open(OUT / 'name-that-llm-v5.ipynb', 'w'), indent=1, ensure_ascii=False)
+
+    meta = json.load(open(LIGHTNING / 'kernel-metadata.json'))
+    meta.update(id='qasminumber/name-that-llm-v5', title='Name That LLM v5', code_file='name-that-llm-v5.ipynb', is_private=False)
+    json.dump(meta, open(OUT / 'kernel-metadata.json', 'w'), indent=2)
+    print(f'v{a.version}: lightning base, Qwen share {a.qwen_share}')
 
 GATE_OLD = """        _gpath = Path('/kaggle/working/comp_gates.npz')
         if CLAUDE_GATE and _gpath.exists():
@@ -131,7 +239,11 @@ def main():
     ap.add_argument('--helper-w', type=float, default=DEFAULTS['helper_w'])
     ap.add_argument('--claude-gate', action='store_true')
     ap.add_argument('--log', action='append', default=[], help='extra "settings|LB" rows for the leaderboard log')
+    ap.add_argument('--base', choices=['whoami', 'lightning'], default='whoami')
+    ap.add_argument('--qwen-share', type=float, default=0.05)
     a = ap.parse_args()
+    if a.base == 'lightning':
+        return build_lightning(a)
 
     nb = json.load(open(BASE / 'ntl-pub-whoami.ipynb'))
     cells = nb['cells']

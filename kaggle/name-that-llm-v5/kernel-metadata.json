@@ -8,19 +8,18 @@
   "enable_gpu": true,
   "enable_tpu": false,
   "enable_internet": false,
-  "keywords": [],
+  "keywords": [
+    "gpu"
+  ],
   "dataset_sources": [
     "dhruvtibarewal/nlm-l24-adapters",
+    "lightningv08/ntl-olmo2-native24-final-inference-assets",
     "seyitkaangunes/ntl-extra-api-passages",
     "abdullah1afify/ntl-generations",
     "dophuchung/ntl-proxy-generations",
     "zbigniewkirchner/ntl-qwen3-8b-lora-claude-head",
-    "dhruvtibarewal/nlm-matched-clean",
-    "dhruvtibarewal/nlm-offline-wheels",
     "josephadamski91/ntl-atlas-qwen3-8b-v1",
     "lucasboesen/ntl-free-proxy-generations",
-    "fleongg/ntl-legacy-qwen24-recovery",
-    "fleongg/ntl-quality-selected-public-svc-pool",
     "kirilltym/ntl-spectral-style-heads-paired-4404",
     "nishantdahal/ntl-two-stage-lora",
     "nishantdahal/ntl-handwriting-blend",
@@ -42,11 +41,9 @@
     "name-that-llm"
   ],
   "model_sources": [
-    "qwen-lm/qwen-3/Transformers/8b-base/1",
-    "qwen-lm/qwen-3/Transformers/8b/1",
-    "qwen-lm/qwen-3/Transformers/14b-base/1",
     "qwen-lm/qwen-3/Transformers/4b-base/1",
-    "qwen-lm/qwen-3/Transformers/14b/1",
+    "qwen-lm/qwen-3/Transformers/14b-base/1",
+    "qwen-lm/qwen-3/Transformers/8b-base/1",
     "qwen-lm/qwen2.5/Transformers/14b/1",
     "qwen-lm/qwen2.5/Transformers/7b/1"
   ],

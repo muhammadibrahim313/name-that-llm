@@ -186,13 +186,19 @@ Our own pipeline (v1–v6, 0.475–0.519) stays in the version history; `main.py
 
 | Submitted | Kernel | Tweak vs the 0.639 defaults | LB |
 |---|---|---|---|
-| 2026-10-25 23:55 (2026-10-25 quota) | `ntl-pub-lightning-q27b` v2 | lightningv08 fork: + 5% full-text Qwen3.8-27B | pending |
-| 2026-10-25 23:59 (2026-10-25 quota) | `name-that-llm-v5` v7 | Claude gate on alone | pending |
-| 2026-10-26 00:00 | `name-that-llm-v5` v8 | comp 0.20 (main 0.80) | pending |
-| 2026-10-26 00:01 | `name-that-llm-v5` v9 | ATLAS margin 0.40 | pending |
-| 2026-10-26 00:03 | `name-that-llm-v5` v10 | ATLAS weight 0.15 | pending |
+| 2026-10-25 23:55 (2026-10-25 quota) | `ntl-pub-lightning-q27b` v2 | lightningv08 fork: + 5% full-text Qwen3.8-27B | **0.641** |
+| 2026-10-25 23:59 (2026-10-25 quota) | `name-that-llm-v5` v7 | Claude gate on alone | 0.628 |
+| 2026-10-26 00:00 | `name-that-llm-v5` v8 | comp 0.20 (main 0.80) | 0.634 |
+| 2026-10-26 00:01 | `name-that-llm-v5` v9 | ATLAS margin 0.40 | 0.639 |
+| 2026-10-26 00:03 | `name-that-llm-v5` v10 | ATLAS weight 0.15 | 0.637 |
+| 2026-10-26 05:01 | `name-that-llm-v5` v12 | lightningv08 base, Qwen3.8-27B share 0.10 | pending |
+| 2026-10-26 05:03 | `name-that-llm-v5` v13 | lightningv08 base, Qwen3.8-27B share 0.20 | pending |
 
-Two 2026-10-26 slots are held back. Once the scores are in, push the best settings as the last version and submit it, so the public page shows the best score.
+- The 0.639 defaults are a local optimum on every axis tried. The Claude gate really costs points (−0.011 alone): it is not a crash. The 0.620 runs combined the gate, comp 0.25+ and margin 0.40.
+- lightningv08's 5% full-text Qwen3.8-27B classifier is the first addition that beats 0.639 (+0.002). v12/v13 bracket its weight.
+- V5 v11 failed: the V5 kernel (created 2026-10-15) gets the old mount layout for datasets and notebook outputs (`/kaggle/input/<slug>`; models and the competition are under `models/` and `competitions/` in both layouts). New kernels get `/kaggle/input/datasets/<owner>/<slug>`. The builder rewrites the paths for V5 and adds a cell that checks all 177 fixed inputs and their sizes, even in the 3-row preview run.
+- lightningv08 re-versioned the asset dataset on 2026-10-26 (v15, 858 files). All 94 size-checked files are unchanged.
+- Next: push the best Qwen share as the final V5 version (0.05 if neither v12 nor v13 beats 0.641).
 
 Extraction cost on T4 ×2 for 2,699 passages: Qwen3.5-9B 7 min, Qwen3-8B 4 min, Gemma-4-12B 6.5 min, Qwen3-14B 6.5 min (transformers 5.16.1, torch 2.11).
 
