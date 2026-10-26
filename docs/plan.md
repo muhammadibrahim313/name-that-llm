@@ -174,6 +174,26 @@ Full text: `about competition/discussions_2026-10-16/all_threads.md` (raw JSON n
 - On 2026-10-25 maverickss26 reverted their notebook to 0.85/0.15 and margin 0.30 but kept `CLAUDE_GATE = True`. If that version scores 0.639+, the gate is not the culprit.
 - Public notebooks top out at 0.639 (checked 2026-10-25 02:00 UTC). Nothing newer scores higher. prvsiyan's *The Prompt Is Not the Author* reports 0.604.
 
+### Public V5 = 0.639 stack + one fusion tweak per version (from 2026-10-26)
+
+The user asked for the small tweaks to go into the public notebook. `scripts/build_v5_public.py` builds `kaggle/name-that-llm-v5/` from the whoami fork:
+- a credited intro and a leaderboard log;
+- the config constants;
+- a fail-safe Claude gate (an error keeps the fused predictions instead of the 0.620 anchor);
+- gate-consistent probabilities for the UltraBERT re-rank.
+
+Our own pipeline (v1–v6, 0.475–0.519) stays in the version history; `main.py` there is the v6 source.
+
+| Submitted | Kernel | Tweak vs the 0.639 defaults | LB |
+|---|---|---|---|
+| 2026-10-25 23:55 (2026-10-25 quota) | `ntl-pub-lightning-q27b` v2 | lightningv08 fork: + 5% full-text Qwen3.8-27B | pending |
+| 2026-10-25 23:59 (2026-10-25 quota) | `name-that-llm-v5` v7 | Claude gate on alone | pending |
+| 2026-10-26 00:00 | `name-that-llm-v5` v8 | comp 0.20 (main 0.80) | pending |
+| 2026-10-26 00:01 | `name-that-llm-v5` v9 | ATLAS margin 0.40 | pending |
+| 2026-10-26 00:03 | `name-that-llm-v5` v10 | ATLAS weight 0.15 | pending |
+
+Two 2026-10-26 slots are held back. Once the scores are in, push the best settings as the last version and submit it, so the public page shows the best score.
+
 Extraction cost on T4 ×2 for 2,699 passages: Qwen3.5-9B 7 min, Qwen3-8B 4 min, Gemma-4-12B 6.5 min, Qwen3-14B 6.5 min (transformers 5.16.1, torch 2.11).
 
 ### LB lessons (2026-10-15)
