@@ -115,7 +115,7 @@ LOG_LIGHTNING = LOG + [
     ('v8: 0.639 stack, comp 0.20', '0.634'),
     ('v9: 0.639 stack, ATLAS margin 0.40', '0.639'),
     ('v10: 0.639 stack, ATLAS weight 0.15', '0.637'),
-    ('lightningv08 recipe, Qwen3.8-27B share 0.05 (private fork)', '**0.641**'),
+    ('lightningv08 recipe, Qwen3.8-27B share 0.05 (private fork)', '0.641'),
 ]
 
 INPUT_CHECK = """# v5: every fixed input must exist (with its recorded size) in this kernel's mount layout. Runs in the 3-row

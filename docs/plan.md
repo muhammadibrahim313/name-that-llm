@@ -191,14 +191,14 @@ Our own pipeline (v1–v6, 0.475–0.519) stays in the version history; `main.py
 | 2026-10-26 00:00 | `name-that-llm-v5` v8 | comp 0.20 (main 0.80) | 0.634 |
 | 2026-10-26 00:01 | `name-that-llm-v5` v9 | ATLAS margin 0.40 | 0.639 |
 | 2026-10-26 00:03 | `name-that-llm-v5` v10 | ATLAS weight 0.15 | 0.637 |
-| 2026-10-26 05:01 | `name-that-llm-v5` v12 | lightningv08 base, Qwen3.8-27B share 0.10 | pending |
-| 2026-10-26 05:03 | `name-that-llm-v5` v13 | lightningv08 base, Qwen3.8-27B share 0.20 | pending |
+| 2026-10-26 05:01 | `name-that-llm-v5` v12 | lightningv08 base, Qwen3.8-27B share 0.10 | **0.642** |
+| 2026-10-26 05:03 | `name-that-llm-v5` v13 | lightningv08 base, Qwen3.8-27B share 0.20 | 0.640 |
 
 - The 0.639 defaults are a local optimum on every axis tried. The Claude gate really costs points (−0.011 alone): it is not a crash. The 0.620 runs combined the gate, comp 0.25+ and margin 0.40.
-- lightningv08's 5% full-text Qwen3.8-27B classifier is the first addition that beats 0.639 (+0.002). v12/v13 bracket its weight.
+- lightningv08's 5% full-text Qwen3.8-27B classifier is the first addition that beats 0.639 (+0.002). Its share peaks near 0.10: 0.05 → 0.641, 0.10 → 0.642, 0.20 → 0.640. Steps of 0.001 are about one public row, so finer share tuning is noise.
 - V5 v11 failed: the V5 kernel (created 2026-10-15) gets the old mount layout for datasets and notebook outputs (`/kaggle/input/<slug>`; models and the competition are under `models/` and `competitions/` in both layouts). New kernels get `/kaggle/input/datasets/<owner>/<slug>`. The builder rewrites the paths for V5 and adds a cell that checks all 177 fixed inputs and their sizes, even in the 3-row preview run.
 - lightningv08 re-versioned the asset dataset on 2026-10-26 (v15, 858 files). All 94 size-checked files are unchanged.
-- Next: push the best Qwen share as the final V5 version (0.05 if neither v12 nor v13 beats 0.641).
+- V5 v14 = share 0.10 again (the v12 settings), pushed 2026-10-26 (preview: 177 of 177 inputs present), so the latest public version carries the 0.642 settings. Submission queued for 00:01 UTC 2026-10-27 (the 2026-10-27 quota).
 
 Extraction cost on T4 ×2 for 2,699 passages: Qwen3.5-9B 7 min, Qwen3-8B 4 min, Gemma-4-12B 6.5 min, Qwen3-14B 6.5 min (transformers 5.16.1, torch 2.11).
 
