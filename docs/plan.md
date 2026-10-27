@@ -198,7 +198,7 @@ Our own pipeline (v1–v6, 0.475–0.519) stays in the version history; `main.py
 - lightningv08's 5% full-text Qwen3.8-27B classifier is the first addition that beats 0.639 (+0.002). Its share peaks near 0.10: 0.05 → 0.641, 0.10 → 0.642, 0.20 → 0.640. Steps of 0.001 are about one public row, so finer share tuning is noise.
 - V5 v11 failed: the V5 kernel (created 2026-10-15) gets the old mount layout for datasets and notebook outputs (`/kaggle/input/<slug>`; models and the competition are under `models/` and `competitions/` in both layouts). New kernels get `/kaggle/input/datasets/<owner>/<slug>`. The builder rewrites the paths for V5 and adds a cell that checks all 177 fixed inputs and their sizes, even in the 3-row preview run.
 - lightningv08 re-versioned the asset dataset on 2026-10-26 (v15, 858 files). All 94 size-checked files are unchanged.
-- V5 v14 = share 0.10 again (the v12 settings), pushed 2026-10-26 (preview: 177 of 177 inputs present), so the latest public version carries the 0.642 settings. Submission queued for 00:01 UTC 2026-10-27 (the 2026-10-27 quota).
+- V5 v14 = share 0.10 again (the v12 settings), pushed 2026-10-26 (preview: 177 of 177 inputs present), so the latest public version carries the 0.642 settings. Submitted 2026-10-27 01:44 UTC (57685282). A retry bug in the scheduled script submitted it twice more (57685330, 57685361), using 3 of the 2026-10-27 slots. All three scored **0.642**, so the run reproduces v12 and the public V5 page now shows 0.642.
 
 Extraction cost on T4 ×2 for 2,699 passages: Qwen3.5-9B 7 min, Qwen3-8B 4 min, Gemma-4-12B 6.5 min, Qwen3-14B 6.5 min (transformers 5.16.1, torch 2.11).
 
