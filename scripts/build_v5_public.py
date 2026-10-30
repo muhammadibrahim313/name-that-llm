@@ -11,6 +11,9 @@ With --base lightning (from version 11) the base is instead our path-fixed fork 
 (kaggle/ntl-pub-lightning-q27b, LB 0.641: the 0.639 recipe + a full-text Qwen3.8-27B classifier at 5% on every row);
 the builder prepends the credited intro and sets the Qwen share (--qwen-share).
 
+With --base lightning662 (from version 15) the base is lightningv08's 0.662 notebook (V31 + ATLAS 20% + Qwen3.8-27B at
+7.5%), forked by scripts/fork_public.py with a run-time input path map, an input check cell and the Qwen share.
+
 Usage: python scripts/build_v5_public.py --version 7 --claude-gate --note "Claude gate on"
        python scripts/build_v5_public.py --version 11 --base lightning --qwen-share 0.10 --note "Qwen3.8-27B share 0.10"
 """
@@ -173,6 +176,68 @@ def build_lightning(a):
     json.dump(meta, open(OUT / 'kernel-metadata.json', 'w'), indent=2)
     print(f'v{a.version}: lightning base, Qwen share {a.qwen_share}')
 
+LIGHTNING662 = ROOT / 'external/public_nb/2026-10-30/0-662-qwen3-8-27b-lora-weighted-ensemble'
+
+INTRO_662 = """# Name That LLM v5 (version {version}): the 0.662 public recipe, tuning the full-text Qwen3.8-27B share
+
+Versions 1-6 of this notebook were our own pipeline (public LB 0.475 -> 0.519). Versions 7-14 ran the 0.639 and 0.641
+public stacks with one fusion change each (log below). From version 15 the notebook is
+[Vladislav Lavrentev's (lightningv08) *0.662 | Qwen3.8-27B LoRA + Weighted Ensemble*](https://www.kaggle.com/code/lightningv08/0-662-qwen3-8-27b-lora-weighted-ensemble):
+mercurydust's V31 ensemble with ATLAS at 20%, plus lightningv08's own full-text Qwen3.8-27B classifier on every row.
+Our changes: a first cell that finds where Kaggle mounted each input in this session (inputs appear at
+`/kaggle/input/datasets/<owner>/<slug>` in some sessions and at `/kaggle/input/<slug>` in others) and rewrites the
+hardcoded paths to match, a cell that checks every input path exists (so a path problem fails the commit run, not the
+hidden scoring run), and the Qwen share.
+
+**This version:** {note}
+
+### Credits (please upvote the originals)
+* [lightningv08, *0.662 Qwen3.8-27B LoRA + Weighted Ensemble*](https://www.kaggle.com/code/lightningv08/0-662-qwen3-8-27b-lora-weighted-ensemble): this notebook and the Qwen3.8-27B classifier.
+* [mercurydust, *Name That LLM-Submission*](https://www.kaggle.com/code/mercurydust/name-that-llm-submission) (V31, 0.660): external rows, family gates, soft balancing, hierarchical typography.
+* [Omer Faruk Merey, *0.663 V31 + ATLAS 20%*](https://www.kaggle.com/code/omerfarukmerey/0-663-0-660-v31-atlas-20): ATLAS at 20%.
+* [Roman Tamrazov, *Who am I?*](https://www.kaggle.com/code/romantamrazov/name-that-llm-who-am-i) (0.654) and
+  [Dhruv Tibarewal, *nlm-v27*](https://www.kaggle.com/code/dhruvtibarewal/nlm-v27) (0.651): the parent ensemble and typography.
+* [Joseph Adamski](https://www.kaggle.com/code/josephadamski91/teach-the-model-10-atlas): ATLAS. Kirill Tymchishin, Nishant Dahal, fleongg,
+  Lucas Boesen, pjmathematician and the authors of every attached model and dataset.
+
+### Fusion
+```
+P = 0.85 * core + 0.15 * complementary stack (family gates)
+P = 0.80 * P + 0.20 * ATLAS                          on low-margin rows
+P = (1 - QWEN_SHARE) * P + QWEN_SHARE * full-text Qwen3.8-27B     on every row
+adaptive balancing (0.45)  ->  hierarchical typography  ->  argmax
+```
+
+### Leaderboard log
+One public score is noisy: identical code has scored up to 0.009 apart (alexchilton's table), so steps of 0.001-0.002 are not evidence.
+
+| Setting | Public LB |
+|---|---|
+{log}
+
+---
+"""
+
+LOG_662 = LOG_LIGHTNING + [
+    ('v12/v14: lightningv08 0.641 recipe, Qwen3.8-27B share 0.10', '0.642'),
+    ('v13: lightningv08 0.641 recipe, Qwen3.8-27B share 0.20', '0.640'),
+    ('lightningv08 0.662 recipe as published (Qwen3.8-27B share 0.075)', '0.662'),
+]
+
+
+def build_lightning662(a):
+    import subprocess, sys, tempfile
+    log = LOG_662 + [tuple(r.split('|')) for r in a.log] + [(f'**This version:** {a.note}', 'pending')]
+    intro = Path(tempfile.mkstemp(suffix='.md')[1])
+    intro.write_text(INTRO_662.format(version=a.version, note=a.note, log='\n'.join(f'| {s} | {lb} |' for s, lb in log)))
+    subprocess.run([sys.executable, str(ROOT / 'scripts/fork_public.py'), str(LIGHTNING662), str(OUT),
+                    '--id', 'qasminumber/name-that-llm-v5', '--title', 'Name That LLM v5', '--public',
+                    '--layout', 'new', '--path-map', '--check-inputs', '--intro', str(intro),
+                    '--sub', f"'gsq_share': 0.075=>'gsq_share': {a.qwen_share}",
+                    '--sub', f"assert config['gsq_share'] == 0.075=>assert config['gsq_share'] == {a.qwen_share}"], check=True)
+    print(f'v{a.version}: lightning 0.662 base, Qwen share {a.qwen_share}')
+
+
 GATE_OLD = """        _gpath = Path('/kaggle/working/comp_gates.npz')
         if CLAUDE_GATE and _gpath.exists():
             _g = np.load(_gpath, allow_pickle=False)
@@ -239,11 +304,13 @@ def main():
     ap.add_argument('--helper-w', type=float, default=DEFAULTS['helper_w'])
     ap.add_argument('--claude-gate', action='store_true')
     ap.add_argument('--log', action='append', default=[], help='extra "settings|LB" rows for the leaderboard log')
-    ap.add_argument('--base', choices=['whoami', 'lightning'], default='whoami')
+    ap.add_argument('--base', choices=['whoami', 'lightning', 'lightning662'], default='whoami')
     ap.add_argument('--qwen-share', type=float, default=0.05)
     a = ap.parse_args()
     if a.base == 'lightning':
         return build_lightning(a)
+    if a.base == 'lightning662':
+        return build_lightning662(a)
 
     nb = json.load(open(BASE / 'ntl-pub-whoami.ipynb'))
     cells = nb['cells']

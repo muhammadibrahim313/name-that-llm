@@ -21,8 +21,10 @@
     "josephadamski91/ntl-atlas-qwen3-8b-v1",
     "lucasboesen/ntl-free-proxy-generations",
     "kirilltym/ntl-spectral-style-heads-paired-4404",
+    "dhruvtibarewal/nlm-enc-v5",
     "nishantdahal/ntl-two-stage-lora",
     "nishantdahal/ntl-handwriting-blend",
+    "dhruvtibarewal/nlm-l24-adapters-v5",
     "prvsiyan/prvsiyans-extended-name-that-llm-dataset",
     "bbucxi/qwen35-9b-safetensors",
     "pjmathematician/ultrabert-380m-ntl"

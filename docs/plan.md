@@ -200,6 +200,26 @@ Our own pipeline (v1–v6, 0.475–0.519) stays in the version history; `main.py
 - lightningv08 re-versioned the asset dataset on 2026-10-26 (v15, 858 files). All 94 size-checked files are unchanged.
 - V5 v14 = share 0.10 again (the v12 settings), pushed 2026-10-26 (preview: 177 of 177 inputs present), so the latest public version carries the 0.642 settings. Submitted 2026-10-27 01:44 UTC (57685282). A retry bug in the scheduled script submitted it twice more (57685330, 57685361), using 3 of the 2026-10-27 slots. All three scored **0.642**, so the run reproduces v12 and the public V5 page now shows 0.642.
 
+## Public state, 2026-10-30: the 0.66x lineage
+
+Since 2026-10-26 the public top has moved to 0.660-0.663. The lineage: dhruvtibarewal nlm-v27 (0.651) → Roman Tamrazov *Who am I?* + typography (0.654) → mercurydust V31 (0.660: external rows in the SVM/TF-IDF members, family gates applied, soft Sinkhorn 0.45 towards 0.65 predicted + 0.35 train prior, 37-marker hierarchical typography) → omerfarukmerey V31 + ATLAS 20% (0.663; ATLAS 30% also 0.663). Then two variants:
+- alexchilton *0.662 All Public*: the same code, with Llama-3.1-8B from their own public model upload, because avazaku's cache that the 0.663 notebook reads is gone (so the original no longer runs). It finds every input by glob, so it runs under either mount layout.
+- lightningv08 *0.662*: V31 + ATLAS 20% + their full-text Qwen3.8-27B classifier at 7.5% on every row. It hardcodes about 140 paths and mixes both mount layouts.
+
+alexchilton's table of identical code submitted twice shows a spread of up to **0.009** (0.645 vs 0.654, 0.643 vs 0.651). A single submission gaining less than about 0.01 is therefore not evidence.
+
+`scripts/fork_public.py` forks a pulled notebook with exact-once text substitutions. It can also rewrite input paths to one mount layout (`--layout new|old`) and prepend a cell that asserts every literal input path exists (`--check-inputs`). `build_v5_public.py --base lightning662` builds V5 from lightningv08's 0.662 notebook.
+
+The mount layout is **not** per kernel: it varies per session, sometimes per input. Two forks pushed a minute apart got different layouts: alex-0662 got `datasets/<owner>/<slug>` and alex-0662-atlas30 got `/kaggle/input/<slug>`. lightning-0662 v1 found only 6 of its 102 hardcoded paths, and V5 v15 needed 24 of 25 inputs remapped. `fork_public.py --path-map` therefore adds a first cell that finds each input's real mount and rewrites every later cell (including `%%writefile` bodies) through an IPython input transformer. lightning-0662 v2, s10-a30 and V5 v15 all passed "102 of 102 input paths present".
+
+| Submitted | Kernel | Change | LB |
+|---|---|---|---|
+| 2026-10-30 15:29 (57809717) | `ntl-pub-alex-0662` v1 | alexchilton 0.662 as published | pending |
+| 2026-10-30 15:29 (57809720) | `ntl-pub-alex-0662-atlas30` v1 | + ATLAS 30% | pending |
+| 2026-10-30 15:34 (57809863) | `ntl-pub-lightning-0662` v2 | lightningv08 0.662 as published (+ run-time path map) | pending |
+| 2026-10-30 15:34 (57809866) | `ntl-pub-lightning-0662-s10-a30` v1 | + Qwen3.8-27B share 0.10, ATLAS 30% | pending |
+| 2026-10-30 15:35 (57809882) | `name-that-llm-v5` v15 | lightningv08 0.662 + Qwen3.8-27B share 0.10 (public) | pending |
+
 Extraction cost on T4 ×2 for 2,699 passages: Qwen3.5-9B 7 min, Qwen3-8B 4 min, Gemma-4-12B 6.5 min, Qwen3-14B 6.5 min (transformers 5.16.1, torch 2.11).
 
 ### LB lessons (2026-10-15)
