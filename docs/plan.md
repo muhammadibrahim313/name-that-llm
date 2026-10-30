@@ -214,11 +214,13 @@ The mount layout is **not** per kernel: it varies per session, sometimes per inp
 
 | Submitted | Kernel | Change | LB |
 |---|---|---|---|
-| 2026-10-30 15:29 (57809717) | `ntl-pub-alex-0662` v1 | alexchilton 0.662 as published | pending |
-| 2026-10-30 15:29 (57809720) | `ntl-pub-alex-0662-atlas30` v1 | + ATLAS 30% | pending |
-| 2026-10-30 15:34 (57809863) | `ntl-pub-lightning-0662` v2 | lightningv08 0.662 as published (+ run-time path map) | pending |
-| 2026-10-30 15:34 (57809866) | `ntl-pub-lightning-0662-s10-a30` v1 | + Qwen3.8-27B share 0.10, ATLAS 30% | pending |
-| 2026-10-30 15:35 (57809882) | `name-that-llm-v5` v15 | lightningv08 0.662 + Qwen3.8-27B share 0.10 (public) | pending |
+| 2026-10-30 15:29 (57809717) | `ntl-pub-alex-0662` v1 | alexchilton 0.662 as published | **0.662** |
+| 2026-10-30 15:29 (57809720) | `ntl-pub-alex-0662-atlas30` v1 | + ATLAS 30% | **0.662** |
+| 2026-10-30 15:34 (57809863) | `ntl-pub-lightning-0662` v2 | lightningv08 0.662 as published (+ run-time path map) | 0.659 |
+| 2026-10-30 15:34 (57809866) | `ntl-pub-lightning-0662-s10-a30` v1 | + Qwen3.8-27B share 0.10, ATLAS 30% | 0.659 |
+| 2026-10-30 15:35 (57809882) | `name-that-llm-v5` v15 | lightningv08 0.662 + Qwen3.8-27B share 0.10 (public) | 0.657 |
+
+All five fall within 0.005 of each other, inside the 0.009 noise band. Adding the Qwen3.8-27B classifier (7.5% or 10%) shows no gain over the all-public alexchilton code (0.659 vs 0.662), and ATLAS 20% vs 30% is a tie. Our best is now 0.662, which matches the public top (0.663) within noise. More gains need something the public lineage lacks, not reweighting it.
 
 Extraction cost on T4 ×2 for 2,699 passages: Qwen3.5-9B 7 min, Qwen3-8B 4 min, Gemma-4-12B 6.5 min, Qwen3-14B 6.5 min (transformers 5.16.1, torch 2.11).
 
