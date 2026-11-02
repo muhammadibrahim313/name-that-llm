@@ -222,6 +222,23 @@ The mount layout is **not** per kernel: it varies per session, sometimes per inp
 
 All five fall within 0.005 of each other, inside the 0.009 noise band. Adding the Qwen3.8-27B classifier (7.5% or 10%) shows no gain over the all-public alexchilton code (0.659 vs 0.662), and ATLAS 20% vs 30% is a tie. Our best is now 0.662, which matches the public top (0.663) within noise. More gains need something the public lineage lacks, not reweighting it.
 
+## Public state, 2026-11-02: two independent 0.664 changes
+
+The public top is 0.664 (pulled to `external/public_nb/2026-11-02/`). The leaderboard top is 0.744, and 0.669 is around rank 55. Both 0.664 notebooks start from alexchilton's all-public 0.662-0.663 code and change different parts:
+- **bgunshui *NTL One Swap*:** trains the 4-view SVC on crtproduction's Open Pool (198k passages, train-prompt regenerations removed) instead of `nlm_pool_v5` (120k), with `--svc_w 12` (was 1.5). Their `svc_w` ladder was 1.5/6/12/20 → 0.664/0.659/0.664/0.664, so the weight shows no trend.
+- **judith007 *0.664 Hyperparameter Tuned*:** typography evidence coefficient 1.5 → 1.2 and `--sinkhorn` 0.45 → 0.60. Forks try Sinkhorn 0.45/0.50/0.70 and target mix 0.25.
+- **bgunshui *Apex E*:** both changes plus Roman Tamrazov's V40A sibling-style residual (5-fold OOF style logistic regression within the Claude/Gemini/GPT/GLM families, mass-preserving), and drops the Open Pool's gemini-3.7 routing-risk rows. alexchilton measured it at 0.663 and now publishes it as their notebook. *Apex G* also adds a 2,000-per-label Open Pool sample to the TF-IDF/distortion members (`--pool2`). The "0.670" in these titles is unverified.
+
+Every notebook in this line finds its inputs by glob, so the forks need no path map. `fork_public.py --replace-intro` swaps the author's intro cell for ours. `build_v5_public.py --base oneswap664` builds V5 as One Swap plus judith007's two settings (`--svc-w`, `--evidence`, `--sinkhorn`).
+
+| Submitted | Kernel | Change | LB |
+|---|---|---|---|
+| 2026-11-02 | `name-that-llm-v5` v16 | One Swap + evidence 1.2 + Sinkhorn 0.60 (public) | pending |
+| 2026-11-02 | `ntl-pub-oneswap-0664` v1 | bgunshui One Swap as published | pending |
+| 2026-11-02 | `ntl-pub-judith-0664` v1 | judith007 0.664 as published | pending |
+| 2026-11-02 | `ntl-pub-apex-e` v1 | Apex E as published (= V5 v16 + sibling style) | pending |
+| 2026-11-02 | `ntl-pub-apex-g` v1 | Apex G as published (Apex E + Open Pool in TF-IDF) | pending |
+
 Extraction cost on T4 ×2 for 2,699 passages: Qwen3.5-9B 7 min, Qwen3-8B 4 min, Gemma-4-12B 6.5 min, Qwen3-14B 6.5 min (transformers 5.16.1, torch 2.11).
 
 ### LB lessons (2026-10-15)

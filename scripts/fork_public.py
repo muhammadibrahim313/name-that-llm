@@ -1,7 +1,7 @@
 """Fork a pulled public notebook into a kernel of ours, with exact text substitutions and optional input-path retargeting.
 
   python scripts/fork_public.py SRC_DIR OUT_DIR --id qasminumber/slug --title "..." \
-      [--sub "old=>new"]... [--layout new|old] [--check-inputs] [--intro intro.md] [--public]
+      [--sub "old=>new"]... [--layout new|old] [--check-inputs] [--path-map] [--intro intro.md [--replace-intro]] [--public]
 
 --sub      replaces text that must occur exactly once in the code cells.
 --layout   rewrites hardcoded /kaggle/input paths of the attached datasets and notebooks to one mount layout:
@@ -70,6 +70,7 @@ def main():
     ap.add_argument('--check-inputs', action='store_true')
     ap.add_argument('--path-map', action='store_true', help='with --layout new: remap input paths at run time to the session\'s mount layout')
     ap.add_argument('--intro', help='markdown file prepended as the first cell')
+    ap.add_argument('--replace-intro', action='store_true', help='with --intro: replace the first (markdown) cell instead of prepending')
     ap.add_argument('--public', action='store_true')
     a = ap.parse_args()
 
@@ -111,7 +112,12 @@ def main():
 
     if a.intro:
         intro = {'cell_type': 'markdown', 'metadata': {}, 'source': Path(a.intro).read_text().splitlines(keepends=True)}
-        cells.insert(0, intro)
+        if a.replace_intro:
+            assert cells[0]['cell_type'] == 'markdown', 'no markdown intro to replace'
+            print('replacing intro:', text(cells[0]).splitlines()[0])
+            cells[0] = intro
+        else:
+            cells.insert(0, intro)
 
     for c in cells:
         if c['cell_type'] == 'code':

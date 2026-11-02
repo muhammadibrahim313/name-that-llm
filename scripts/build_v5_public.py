@@ -238,6 +238,80 @@ def build_lightning662(a):
     print(f'v{a.version}: lightning 0.662 base, Qwen share {a.qwen_share}')
 
 
+ONESWAP664 = ROOT / 'external/public_nb/2026-11-02/ntl-one-swap'
+
+INTRO_664 = """# Name That LLM v5 (version {version}): the two public 0.664 changes, together
+
+Versions 1-6 of this notebook were our own pipeline (public LB 0.475 -> 0.519), and versions 7-15 ran the 0.639-0.662
+public stacks with one fusion change each (log below). From version 16 the notebook is
+[bgunshui's *NTL One Swap*](https://www.kaggle.com/code/bgunshui/ntl-one-swap) (0.664) with the two settings of
+[Shiner's (judith007) *0.664 Hyperparameter Tuned | Who are U?*](https://www.kaggle.com/code/judith007/0-664-hyperparameter-tuned-who-are-u) (0.664) added.
+The two notebooks change different parts of the same pipeline (alexchilton's all-public 0.662-0.663 code), so they combine cleanly:
+
+| Change | From | Where |
+|---|---|---|
+| 4-view SVC trained on [crtproduction's Open Pool](https://www.kaggle.com/datasets/crtproduction/name-that-llm-open-pool) (198k passages, train-prompt answers removed) instead of `nlm_pool_v5` (120k) | One Swap | setup cell |
+| `--svc_w {svc_w}` (was 1.5): the SVC's decision values are flat, so at 1.5 it barely counts | One Swap | run command |
+| Typography evidence coefficient {evidence} (was 1.5) | judith007 | `infer.py` |
+| `--sinkhorn {sinkhorn}` (was 0.45): stronger balancing of the predicted class counts | judith007 | run command |
+
+Every input is public and every path is found by glob, so it runs under either Kaggle mount layout. A commit takes about
+10 GPU minutes (it writes a placeholder on the 3 visible test rows); a submission runs the full pipeline on the hidden test.
+
+**This version:** {note}
+
+### Fusion
+```
+core = fold-averaged LoRA24 heads (Qwen3-8B/14B-Base, Qwen2.5-7B, Llama-3.1-8B) + n-gram TF-IDF + 4-view SVC (x {svc_w})
+P = 0.85 * core + 0.15 * complementary stack (family gates)
+P = 0.80 * P + 0.20 * ATLAS                                    on low-margin rows
+soft Sinkhorn {sinkhorn} towards 0.65 predicted + 0.35 train prior  ->  hierarchical typography (x {evidence})  ->  argmax
+```
+
+### Leaderboard log
+One public score is noisy: identical code has scored up to 0.009 apart (alexchilton's table), so steps of 0.001-0.003 are
+not evidence. bgunshui's *Apex E* runs these four changes plus a sibling-style residual; alexchilton measured it at 0.663.
+
+| Setting | Public LB |
+|---|---|
+{log}
+
+### Credits (please upvote the originals)
+* [bgunshui, *NTL One Swap*](https://www.kaggle.com/code/bgunshui/ntl-one-swap): the Open Pool SVC and `svc_w`.
+* [Shiner (judith007), *0.664 Hyperparameter Tuned*](https://www.kaggle.com/code/judith007/0-664-hyperparameter-tuned-who-are-u): the evidence and Sinkhorn settings.
+* [crtproduction, *Name That LLM Open Pool*](https://www.kaggle.com/datasets/crtproduction/name-that-llm-open-pool) (CC BY-SA 4.0).
+* [alex chilton, *0.663 All Public + What Failed*](https://www.kaggle.com/code/alexchilton/name-that-llm-0-663-all-public-what-failed): the all-public base, the public Llama-3.1-8B upload and the fast commit path.
+* [Omer Faruk Merey, *0.663 V31 + ATLAS 20%*](https://www.kaggle.com/code/omerfarukmerey/0-663-0-660-v31-atlas-20), [mercurydust, *V31*](https://www.kaggle.com/code/mercurydust/name-that-llm-submission) (0.660),
+  [Roman Tamrazov, *Who am I?*](https://www.kaggle.com/code/romantamrazov/name-that-llm-who-am-i) (0.654) and [Dhruv Tibarewal, *nlm-v27*](https://www.kaggle.com/code/dhruvtibarewal/nlm-v27) (0.651).
+* [Joseph Adamski](https://www.kaggle.com/code/josephadamski91/teach-the-model-10-atlas) (ATLAS), avazaku, lightningv08, Kirill Tymchishin, fleongg, Nishant Dahal, prvsiyan,
+  Lucas Boesen, vnton37nguyn, sangam21, pjmathematician and the authors of every attached model and dataset. All trained weights remain theirs.
+  Llama-3.1 adapters: *Built with Llama* (Llama 3.1 Community License).
+
+---
+"""
+
+LOG_664 = LOG_662 + [
+    ('v15: lightningv08 0.662 recipe, Qwen3.8-27B share 0.10', '0.657'),
+    ('lightningv08 0.662 as published (Qwen3.8-27B share 0.075)', '0.659'),
+    ('alexchilton 0.662 all-public as published, ATLAS 20% or 30%', '0.662 / 0.662'),
+]
+
+
+def build_oneswap664(a):
+    import subprocess, sys, tempfile
+    log = LOG_664 + [tuple(r.split('|')) for r in a.log] + [(f'**This version:** {a.note}', 'pending')]
+    intro = Path(tempfile.mkstemp(suffix='.md')[1])
+    intro.write_text(INTRO_664.format(version=a.version, note=a.note, svc_w=a.svc_w, evidence=a.evidence, sinkhorn=a.sinkhorn,
+                                      log='\n'.join(f'| {s} | {lb} |' for s, lb in log)))
+    subprocess.run([sys.executable, str(ROOT / 'scripts/fork_public.py'), str(ONESWAP664), str(OUT),
+                    '--id', 'qasminumber/name-that-llm-v5', '--title', 'Name That LLM v5', '--public',
+                    '--intro', str(intro), '--replace-intro',
+                    '--sub', f"'--svc_w', '12'=>'--svc_w', '{a.svc_w:g}'",
+                    '--sub', f"_evidence = np.clip(1.5 * _evidence=>_evidence = np.clip({a.evidence:g} * _evidence",
+                    '--sub', f"'--sinkhorn', '0.45'=>'--sinkhorn', '{a.sinkhorn:.2f}'"], check=True)
+    print(f'v{a.version}: One Swap 0.664 base, svc_w {a.svc_w:g}, evidence {a.evidence:g}, sinkhorn {a.sinkhorn:.2f}')
+
+
 GATE_OLD = """        _gpath = Path('/kaggle/working/comp_gates.npz')
         if CLAUDE_GATE and _gpath.exists():
             _g = np.load(_gpath, allow_pickle=False)
@@ -304,9 +378,14 @@ def main():
     ap.add_argument('--helper-w', type=float, default=DEFAULTS['helper_w'])
     ap.add_argument('--claude-gate', action='store_true')
     ap.add_argument('--log', action='append', default=[], help='extra "settings|LB" rows for the leaderboard log')
-    ap.add_argument('--base', choices=['whoami', 'lightning', 'lightning662'], default='whoami')
+    ap.add_argument('--base', choices=['whoami', 'lightning', 'lightning662', 'oneswap664'], default='whoami')
     ap.add_argument('--qwen-share', type=float, default=0.05)
+    ap.add_argument('--svc-w', type=float, default=12, help='oneswap664: SVC weight (One Swap 12)')
+    ap.add_argument('--evidence', type=float, default=1.2, help='oneswap664: typography evidence coefficient (recipe 1.5, judith007 1.2)')
+    ap.add_argument('--sinkhorn', type=float, default=0.60, help='oneswap664: Sinkhorn strength (recipe 0.45, judith007 0.60)')
     a = ap.parse_args()
+    if a.base == 'oneswap664':
+        return build_oneswap664(a)
     if a.base == 'lightning':
         return build_lightning(a)
     if a.base == 'lightning662':
