@@ -233,11 +233,13 @@ Every notebook in this line finds its inputs by glob, so the forks need no path 
 
 | Submitted | Kernel | Change | LB |
 |---|---|---|---|
-| 2026-11-02 01:36 (57890997) | `name-that-llm-v5` v16 | One Swap + evidence 1.2 + Sinkhorn 0.60 (public) | pending |
-| 2026-11-02 01:36 (57891001) | `ntl-pub-oneswap-0664` v1 | bgunshui One Swap as published | pending |
-| 2026-11-02 01:36 (57891003) | `ntl-pub-judith-0664` v1 | judith007 0.664 as published | pending |
-| 2026-11-02 01:36 (57891007) | `ntl-pub-apex-e` v1 | Apex E as published (= V5 v16 + sibling style) | pending |
-| 2026-11-02 01:46 (57891232) | `ntl-pub-apex-g` v1 | Apex G as published (Apex E + Open Pool in TF-IDF) | pending |
+| 2026-11-02 01:36 (57890997) | `name-that-llm-v5` v16 | One Swap + evidence 1.2 + Sinkhorn 0.60 (public) | **0.665** |
+| 2026-11-02 01:36 (57891001) | `ntl-pub-oneswap-0664` v1 | bgunshui One Swap as published | 0.664 |
+| 2026-11-02 01:36 (57891003) | `ntl-pub-judith-0664` v1 | judith007 0.664 as published | 0.660 |
+| 2026-11-02 01:36 (57891007) | `ntl-pub-apex-e` v1 | Apex E as published (= V5 v16 + sibling style) | **0.665** |
+| 2026-11-02 01:46 (57891232) | `ntl-pub-apex-g` v1 | Apex G as published (Apex E + Open Pool in TF-IDF) | 0.664 |
+
+Our best is now **0.665** (V5 v16 and Apex E), one point above the public top. Everything with the Open Pool SVC scored 0.664-0.665. judith007's settings alone scored 0.660, against 0.664 on their account. The sibling-style residual (Apex E vs V5 v16) and the Open Pool in TF-IDF (Apex G) show no effect. All of this is within the 0.009 noise band, but the Open Pool SVC is the one change that held up across four runs. Final-pick candidates: V5 v16 (public, all-public inputs) and Apex E.
 
 Extraction cost on T4 ×2 for 2,699 passages: Qwen3.5-9B 7 min, Qwen3-8B 4 min, Gemma-4-12B 6.5 min, Qwen3-14B 6.5 min (transformers 5.16.1, torch 2.11).
 
