@@ -233,11 +233,11 @@ Every notebook in this line finds its inputs by glob, so the forks need no path 
 
 | Submitted | Kernel | Change | LB |
 |---|---|---|---|
-| 2026-11-02 | `name-that-llm-v5` v16 | One Swap + evidence 1.2 + Sinkhorn 0.60 (public) | pending |
-| 2026-11-02 | `ntl-pub-oneswap-0664` v1 | bgunshui One Swap as published | pending |
-| 2026-11-02 | `ntl-pub-judith-0664` v1 | judith007 0.664 as published | pending |
-| 2026-11-02 | `ntl-pub-apex-e` v1 | Apex E as published (= V5 v16 + sibling style) | pending |
-| 2026-11-02 | `ntl-pub-apex-g` v1 | Apex G as published (Apex E + Open Pool in TF-IDF) | pending |
+| 2026-11-02 01:36 (57890997) | `name-that-llm-v5` v16 | One Swap + evidence 1.2 + Sinkhorn 0.60 (public) | pending |
+| 2026-11-02 01:36 (57891001) | `ntl-pub-oneswap-0664` v1 | bgunshui One Swap as published | pending |
+| 2026-11-02 01:36 (57891003) | `ntl-pub-judith-0664` v1 | judith007 0.664 as published | pending |
+| 2026-11-02 01:36 (57891007) | `ntl-pub-apex-e` v1 | Apex E as published (= V5 v16 + sibling style) | pending |
+| 2026-11-02 01:46 (57891232) | `ntl-pub-apex-g` v1 | Apex G as published (Apex E + Open Pool in TF-IDF) | pending |
 
 Extraction cost on T4 ×2 for 2,699 passages: Qwen3.5-9B 7 min, Qwen3-8B 4 min, Gemma-4-12B 6.5 min, Qwen3-14B 6.5 min (transformers 5.16.1, torch 2.11).
 
