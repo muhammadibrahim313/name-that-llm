@@ -9,7 +9,7 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 scripts/get_data.sh          # downloads competition data into data/ (needs Kaggle credentials)
 ```
 
-Kaggle credentials come from `~/.kaggle/` locally, or from the `KAGGLE_USERNAME` + `KAGGLE_KEY` (or `KAGGLE_API_TOKEN`) environment variables in a cloud session. Competition data is never committed: the rules forbid redistributing it.
+Kaggle  credentials come from `~/.kaggle/` locally, or from the `KAGGLE_USERNAME` + `KAGGLE_KEY` (or `KAGGLE_API_TOKEN`) environment variables in a cloud session. Competition data is never committed: the rules forbid redistributing it.
 
 ## Layout
 
